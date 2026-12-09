@@ -90,8 +90,10 @@ export interface JourneyMap {
   created_at: string;
 }
 
+export type OrientationPathId = 'architect' | 'collaborator' | 'explorer' | 'ready';
+
 export interface OrientationPath {
-  path: 'ready' | 'explorer';
+  path: OrientationPathId;
   confidence: number;
   signals: string[];
 }
@@ -101,7 +103,7 @@ export interface UserJourneyProgress {
   user_id: string;
   ethos_id: string;
   journey_map_id: string;
-  orientation_path: 'ready' | 'explorer';
+  orientation_path: OrientationPathId;
   current_step: number;
   completed_steps: number[];
   step_responses: Record<string, unknown>;

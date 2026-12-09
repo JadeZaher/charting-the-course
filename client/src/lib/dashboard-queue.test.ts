@@ -48,3 +48,13 @@ test('the dashboard audit line names a steward when the server says it is overdu
   assert.equal(dashboardAuditLine(null, true, format), 'No audit date yet');
   assert.equal(dashboardQueueCopy.olderItems, 'Older items');
 });
+
+test('take_assigned_quiz and repair_entry_quiz stay visible for active members while take_entry_quiz is dropped', () => {
+  const view = dashboardQueue([
+    { uid: 'entry', kind: 'newcomer', action: 'take_entry_quiz', what: 'Pass entry quiz', link: '/quiz/take/q1' },
+    { uid: 'assigned', kind: 'newcomer', action: 'take_assigned_quiz', what: 'Complete assigned steward quiz', link: '/quiz/take/q2' },
+    { uid: 'repair', kind: 'newcomer', action: 'repair_entry_quiz', what: 'Repair unpublished entry quiz', link: '/quiz/manage' },
+  ], NOW, true);
+  assert.deepEqual(view.current.map((item) => item.uid), ['assigned', 'repair']);
+  assert.equal(JSON.stringify(view).includes('take_entry_quiz'), false);
+});

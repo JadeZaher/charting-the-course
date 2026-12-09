@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useRoute } from 'wouter';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useRoute, useSearch } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +19,8 @@ import { LoadingState } from '@/components/governance/shared/LoadingState';
 import { useEcosystemDetail, useAgreements, useProposals } from '@/hooks/use-governance';
 import { useJoinEcosystem } from '@/hooks/use-onboarding';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEcosystem } from '@/contexts/EcosystemContext';
+import { keys } from '@/lib/query-keys';
 import { isStewardIn, membershipStanding } from '@/lib/ecosystem-join';
 import { JoinRequirements } from '@/components/JoinRequirements';
 import { JourneyStepsEditor,JourneyExitEditor,JourneyValidation } from '@/components/orientation/JourneyAuthoring';
@@ -43,6 +46,8 @@ import type { QuizListItem, DomainListItem } from '@/types/api';
 import { resolveExternalUrl } from '@/lib/media';
 import { domainCode, domainLabel } from '@/lib/domain-label';
 import { apiErrorMessage } from '@/lib/api-error-message';
+import { founderLaunchSteps } from '@/lib/ecosystem-invite';
+import { InviteFunnelCard } from '@/components/governance/ecosystems/InviteFunnelCard';
 import { EcosystemPostsSection } from '@/pages/discover/EcosystemPostsSection';
 
 interface EcoQuiz {
@@ -81,10 +86,20 @@ const statusVariant = (status: string) => {
 
 export default function EcosystemDetail() {
   const [, params] = useRoute('/ecosystems/:id');
+  const search = useSearch();
   const id = params?.id ?? '';
+  const justCreated =
+    new URLSearchParams(typeof window !== 'undefined' ? window.location.search : search).get('created') === '1';
   const { data, isLoading, error } = useEcosystemDetail(id);
   const { ecosystems } = useAuth();
+  const { selected, selectEcosystem } = useEcosystem();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
+  useEffect(() => {
+    if (justCreated && id && selected?.id !== id && ecosystems.some((e) => e.id === id)) {
+      selectEcosystem(id);
+    }
+  }, [justCreated, id, selected?.id, ecosystems, selectEcosystem]);
   // The hook refreshes the session (the standing below follows) and toasts the outcome or the one failure.
   const joinMutation = useJoinEcosystem(id, { ecosystemName: data?.name });
 
@@ -164,13 +179,18 @@ export default function EcosystemDetail() {
       toast({ title: 'Quiz assigned' });
       setAssignQuizId(''); setAssignAsEntry(false);
       await loadQuizzes();
+      void queryClient.invalidateQueries({ queryKey: keys.joinGates.all });
+      void queryClient.invalidateQueries({ queryKey: keys.nextSteps.all });
     } catch (err) { toast({ title: 'Failed to assign quiz', description: apiErrorMessage(err), variant: 'destructive' }); }
     finally { setAssigning(false); }
   };
   const handleUnassignQuiz = async (quizId: string) => {
     try {
       await unassignQuizFromEcosystem(id, quizId);
-      toast({ title: 'Quiz unassigned' }); await loadQuizzes();
+      toast({ title: 'Quiz unassigned' });
+      await loadQuizzes();
+      void queryClient.invalidateQueries({ queryKey: keys.joinGates.all });
+      void queryClient.invalidateQueries({ queryKey: keys.nextSteps.all });
     } catch (err) { toast({ title: 'Failed', description: apiErrorMessage(err), variant: 'destructive' }); }
   };
 
@@ -220,8 +240,8 @@ export default function EcosystemDetail() {
     } catch (err) { toast({ title: 'Failed', description: apiErrorMessage(err), variant: 'destructive' }); }
   };
 
-  // Fetch agreements only when user is a member
-  const { data: agreementsData } = useAgreements(isMember ? {} : false);
+  // Fetch agreements scoped to this ecosystem when user is a member
+  const { data: agreementsData } = useAgreements(isMember && id ? { ecosystem_id: id } : false);
   const allEcoAgreements = (agreementsData?.items ?? []).filter((a: any) => a.ecosystem_id === id);
   const visibleAgreements = isMember ? allEcoAgreements : allEcoAgreements.filter((a: any) => a.hierarchy_level === 'ecosystem');
 
@@ -229,8 +249,8 @@ export default function EcosystemDetail() {
   const governanceStamp = visibleAgreements
     .filter((a: any) => a.status === 'active')
     .sort((a: any, b: any) => (b.created_at || '').localeCompare(a.created_at || ''))[0] ?? null;
-  // Open proposals: members-only fetch, mirrors agreements gating
-  const { data: proposalsData } = useProposals(isMember ? {} : false);
+  // Open proposals: members-only fetch scoped to this ecosystem, mirrors agreements gating
+  const { data: proposalsData } = useProposals(isMember && id ? { ecosystem_id: id } : false);
   const openProposals = (proposalsData?.items ?? [])
     .filter((p: any) => p.ecosystem_id === id && !['adopted', 'rejected', 'withdrawn', 'expired'].includes(p.status));
 
@@ -252,6 +272,13 @@ export default function EcosystemDetail() {
   const assignedIds = new Set(ecoQuizzes.map(q => q.id));
   const unassignedQuizzes = allQuizzes.filter(q => !assignedIds.has(q.id));
   const websiteUrl = resolveExternalUrl(data.website);
+  const steps = founderLaunchSteps({
+    ecosystemId: id,
+    hasDescription: Boolean(data.description?.trim() && data.governance_summary?.trim()),
+    hasActiveAgreement: visibleAgreements.some((a: any) => a.status === 'active'),
+    hasJourneyOrQuiz: journeyMaps.length > 0 || ecoQuizzes.length > 0,
+    memberCount: data.member_count ?? 1,
+  });
 
   return (
     <div className="space-y-6">
@@ -292,6 +319,15 @@ export default function EcosystemDetail() {
       </div>
 
       {!isMember && <JoinRequirements type="ecosystem" id={id} returnTo={`/ethos/${id}`} prepare={() => joinMutation.mutateAsync()} />}
+      {isMember && (
+        <InviteFunnelCard
+          ecosystemId={id}
+          ecosystemName={data.name}
+          isSteward={isSteward}
+          justCreated={justCreated}
+          steps={steps}
+        />
+      )}
       {/* Governance stamp strip */}
       <div className="rounded-none border-2 border-strong-border p-3 text-sm">
         {governanceStamp ? (
@@ -576,8 +612,8 @@ export default function EcosystemDetail() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <input type="checkbox" checked={assignAsEntry} onChange={e => setAssignAsEntry(e.target.checked)} className="rounded-[2px] border-2 border-control-border" />Entry Quiz
+                  <label className="flex min-h-11 items-center gap-2 text-sm cursor-pointer">
+                    <input type="checkbox" checked={assignAsEntry} onChange={e => setAssignAsEntry(e.target.checked)} className="h-4 w-4 rounded-[2px] border-2 border-control-border" />Entry Quiz
                   </label>
                   <Button size="sm" onClick={handleAssignQuiz} disabled={assigning || !assignQuizId}>{assigning ? 'Assigning...' : 'Assign'}</Button>
                 </div>

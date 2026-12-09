@@ -3,17 +3,8 @@ import { useRoute, useLocation } from 'wouter';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { useEthosDetail } from '@/hooks/useEthos';
-import { API_BASE_URL } from '@/lib/api-origin';
-
-const BASE_URL = API_BASE_URL;
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, { credentials: 'include', ...options });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error((body as any).error || res.statusText);
-  }
-  return res.json();
-}
+import { apiFetch } from '@/lib/api-client';
+import { apiErrorMessage } from '@/lib/api-error-message';
 import { journeyDestination, previousJourneyStep } from '@/lib/journey-routing';
 import { keys } from '@/lib/query-keys';
 import { useUserProgress, useSaveProgress } from '@/hooks/useOrientation';
@@ -28,7 +19,7 @@ import { OmniBotPanel } from '@/components/omnibot/OmniBotPanel';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 
 function useJourneyMap(journeyMapId?: string) {
   return useQuery({
@@ -85,14 +76,14 @@ export default function OrientationJourney() {
 
   function handleBack() {
     if (stepIndex > 0) {
-      try { setCurrentStepIdx(previousJourneyStep(steps, stepIndex, progress?.step_responses || {})); setRouteError(''); } catch (error) { setRouteError((error as Error).message); }
+      try { setCurrentStepIdx(previousJourneyStep(steps, stepIndex, progress?.step_responses || {})); setRouteError(''); } catch (error) { setRouteError(apiErrorMessage(error)); }
     }
   }
 
   async function handleStepComplete(response?: unknown) {
     if (!progress || !journeyMap || !currentStep) return;
     let nextIdx: number;
-    try { nextIdx = journeyDestination(steps, stepIndex, response); setRouteError(''); } catch (error) { setRouteError((error as Error).message); return; }
+    try { nextIdx = journeyDestination(steps, stepIndex, response); setRouteError(''); } catch (error) { setRouteError(apiErrorMessage(error)); return; }
     const isLast = nextIdx >= totalSteps;
 
     try {

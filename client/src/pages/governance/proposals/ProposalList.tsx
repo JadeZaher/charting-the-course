@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { SupportAttribution } from '@/components/NodeAdminBadge';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Pagination, PaginationContent, PaginationItem } from '@/components/ui/pagination';
@@ -9,6 +10,7 @@ import { FilterBar } from '@/components/governance/shared/FilterBar';
 import { useGovernanceList, type FilterDef } from '@/hooks/use-governance-list';
 import { useEcosystemName } from '@/hooks/use-ecosystem-filter';
 import { useProposals } from '@/hooks/use-governance';
+import { useAcceptBridgeDraft, useBridgeDrafts, useDiscardBridgeDraft } from '@/hooks/use-bridge';
 import { PROPOSAL_TYPE_OPTIONS, proposalPhaseLabel } from '@/lib/proposal-vocab';
 import { URGENCY_OPTIONS } from '@/lib/urgency';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -64,18 +66,52 @@ const urgencyVariant = (urgency: string | null) => {
 };
 
 export default function ProposalList() {
+  const [, navigate] = useLocation();
+  const [viewMode, setViewMode] = useState<'all' | 'from_rooms'>('all');
   const list = useGovernanceList({ entity: 'proposals', filters: FILTERS });
   const getEcosystemName = useEcosystemName();
 
   const query = useProposals(list.params);
+  const bridgeDraftsQuery = useBridgeDrafts();
+  const acceptDraft = useAcceptBridgeDraft();
+  const discardDraft = useDiscardBridgeDraft();
+  const bridgeDrafts = bridgeDraftsQuery.data?.items ?? [];
   const data = query.data;
 
   const totalPages = data ? Math.ceil(data.total / data.per_page) : 1;
+  const showingRooms = viewMode === 'from_rooms' && bridgeDrafts.length > 0;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Proposals</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-3xl font-bold">Proposals</h1>
+          {bridgeDrafts.length > 0 && (
+            <div className="inline-flex border-2 border-strong-border" role="group" aria-label="Proposal source">
+              <button
+                type="button"
+                aria-pressed={!showingRooms}
+                onClick={() => setViewMode('all')}
+                className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wider ${
+                  !showingRooms ? 'bg-foreground text-background' : 'bg-background text-foreground hover:bg-muted'
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                aria-pressed={showingRooms}
+                onClick={() => setViewMode('from_rooms')}
+                data-testid="filter-from-rooms"
+                className={`border-l-2 border-strong-border px-3 py-1.5 text-xs font-bold uppercase tracking-wider ${
+                  showingRooms ? 'bg-foreground text-background' : 'bg-background text-foreground hover:bg-muted'
+                }`}
+              >
+                From Rooms ({bridgeDrafts.length})
+              </button>
+            </div>
+          )}
+        </div>
         <Button asChild>
           <Link href="/proposals/new">
             <Plus className="h-4 w-4 mr-2" />
@@ -84,6 +120,58 @@ export default function ProposalList() {
         </Button>
       </div>
 
+      {showingRooms ? (
+        <ul className="space-y-4" aria-label="Quarantined room drafts">
+          {bridgeDrafts.map((draft) => (
+            <li key={draft.id} className="border-2 border-strong-border bg-card p-5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">From Bridge</Badge>
+                    {draft.room_ref && (
+                      <span className="text-xs text-muted-foreground">{draft.room_ref}</span>
+                    )}
+                    <span className="text-xs text-muted-foreground">
+                      · {getEcosystemName(draft.ecosystem_id) || 'Ecosystem'}
+                    </span>
+                  </div>
+                  <h2 className="text-lg font-bold">{draft.title}</h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={acceptDraft.isPending || discardDraft.isPending}
+                    data-testid={`button-open-advice-${draft.proposal_id}`}
+                    onClick={async () => {
+                      await acceptDraft.mutateAsync({ proposalId: draft.proposal_id, open_advice: true });
+                      navigate(`/proposals/${draft.proposal_id}`);
+                    }}
+                  >
+                    Open for Advice
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={`/proposals/${draft.proposal_id}`}>Review</Link>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={acceptDraft.isPending || discardDraft.isPending}
+                    onClick={() => discardDraft.mutate(draft.proposal_id)}
+                  >
+                    Discard
+                  </Button>
+                </div>
+              </div>
+              {draft.proposed_change && (
+                <p className="line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">{draft.proposed_change}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
       <FilterBar
         filters={list.filters}
         filterValues={list.filterValues}
@@ -155,6 +243,8 @@ export default function ProposalList() {
           </>
         )}
       </QueryState>
+        </>
+      )}
     </div>
   );
 }

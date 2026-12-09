@@ -56,6 +56,8 @@ export const keys = {
   })),
   proposals: collection('proposals', (proposal) => ({
     explain: (id: RecordId) => [...proposal.detail(id), 'explain'] as const,
+    temperature: (id: RecordId) => [...proposal.detail(id), 'temperature'] as const,
+    alternatives: (id: RecordId) => [...proposal.detail(id), 'alternatives'] as const,
   })),
   members: collection('members', (member) => ({
     onboarding: (id: RecordId) => [...member.detail(id), 'onboarding'] as const,
@@ -71,6 +73,8 @@ export const keys = {
   myDecisions: collection('my-decisions'),
   onboarding: collection('onboarding', (onboarding) => ({
     ceremony: (memberId: RecordId) => [...onboarding.detail(memberId), 'ceremony'] as const,
+    walkthrough: (ecosystemId: RecordId) => [...onboarding.all, 'walkthrough', ecosystemId] as const,
+    letsTalk: () => [...onboarding.all, 'lets-talk'] as const,
   })),
   conflicts: collection('conflicts', (conflict) => ({
     explain: (id: RecordId) => [...conflict.detail(id), 'explain'] as const,
@@ -136,7 +140,8 @@ export const keys = {
     preferences: () => [...notifications.all, 'preferences'] as const,
   })),
   orientation: resource('orientation', (orientation) => ({
-    path: (ethosId: RecordId) => [...orientation.all, 'path', ethosId] as const,
+    path: (ethosId: RecordId, role?: string | null, profile?: string | null) =>
+      [...orientation.all, 'path', ethosId, role ?? null, profile ?? null] as const,
     recommendation: (ethosId: RecordId) => [...orientation.all, 'recommendation', ethosId] as const,
     progress: (ethosId: RecordId) => [...orientation.all, 'progress', ethosId] as const,
     journeyMap: (journeyMapId: RecordId) => [...orientation.all, 'journey-map', journeyMapId] as const,
@@ -158,6 +163,36 @@ export const keys = {
   /** The caller's own queue in every ecosystem they are active in (GET /me/next-steps): the bell and the dashboard. */
   nextSteps: resource('next-steps', (nextSteps) => ({
     mine: () => [...nextSteps.all, 'mine'] as const,
+  })),
+  calendar: resource('calendar', (calendar) => ({
+    items: (params: ListParams = {}) => [...calendar.all, 'items', params] as const,
+    joinEvents: (ecosystemId: RecordId) => [...calendar.all, 'join-events', ecosystemId] as const,
+    feedTokens: () => [...calendar.all, 'feed-tokens'] as const,
+    alerts: () => [...calendar.all, 'alerts'] as const,
+  })),
+  automations: resource('automations', (automations) => ({
+    list: () => [...automations.all, 'list'] as const,
+  })),
+  bridge: resource('bridge', (bridge) => ({
+    drafts: () => [...bridge.all, 'drafts'] as const,
+    consent: (ecosystemId?: RecordId) => [...bridge.all, 'consent', ecosystemId ?? 'all'] as const,
+    pendingPosts: () => [...bridge.all, 'pending-posts'] as const,
+    ecosystemLinks: (ecosystemId: RecordId) => [...bridge.all, 'ecosystem-links', ecosystemId] as const,
+  })),
+  deviceKeys: resource('device-keys', (dk) => ({
+    list: () => [...dk.all, 'list'] as const,
+  })),
+  azoa: resource('azoa', (azoa) => ({
+    config: (ecosystemId: RecordId) => [...azoa.all, 'config', ecosystemId] as const,
+    bindings: (ecosystemId: RecordId, agreementId?: RecordId) =>
+      [...azoa.all, 'bindings', ecosystemId, agreementId ?? 'all'] as const,
+    preference: (ecosystemId: RecordId) => [...azoa.all, 'preference', ecosystemId] as const,
+    outbox: (ecosystemId: RecordId, state?: string) =>
+      [...azoa.all, 'outbox', ecosystemId, state ?? 'all'] as const,
+  })),
+  charters: collection('charters', (charter) => ({
+    petitions: (id: RecordId) => [...charter.detail(id), 'petitions'] as const,
+    canonPacks: () => [...charter.all, 'canon-packs'] as const,
   })),
 };
 
@@ -186,7 +221,7 @@ export const affects = {
   courses: [keys.courses.all],
   quizzes: [keys.quizzes.all, keys.discover.all,keys.joinGates.all,keys.journeyAuthoring.all],
   /** A member's quiz results and the badges and XP they earn. */
-  quizResults: [keys.quizzes.all, keys.members.all, keys.achievements.all, keys.profiles.all,keys.joinGates.all],
+  quizResults: [keys.quizzes.all, keys.members.all, keys.achievements.all, keys.profiles.all, keys.joinGates.all, keys.nextSteps.all],
   quizAssignments: [keys.quizAssignments.all, keys.quizzes.all],
   badges: [keys.badges.all],
   teams: [keys.teams.all],
@@ -205,6 +240,12 @@ export const affects = {
   exchangePosts: [keys.sharesNeeds.all, keys.myDecisions.all, keys.profiles.all, keys.nextSteps.all, keys.conversations.all],
   /** A collaboration write: its lists and detail, and the stewards' approve/review queue. */
   exchangeCollaborations: [keys.collaborations.all, keys.nextSteps.all],
+  calendar: [keys.calendar.all, keys.nextSteps.all],
+  automations: [keys.automations.all],
+  bridge: [keys.bridge.all, keys.proposals.all, keys.nextSteps.all],
+  deviceKeys: [keys.deviceKeys.all],
+  azoa: [keys.azoa.all],
+  charters: [keys.charters.all, keys.agreements.all, keys.domains.all, keys.ecosystems.all],
 } as const satisfies Record<string, readonly QueryKey[]>;
 
 /** Roots whose server reads filter by the selected-ecosystem cookie; refetched when the selection changes. */

@@ -1,6 +1,7 @@
 // TanStack Query hooks for orientation journey via Sanic BFF API
 
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
 import { useApiMutation } from '@/hooks/use-api-mutation';
 import { keys } from '@/lib/query-keys';
 import {
@@ -12,14 +13,52 @@ import type { OrientationPath, JourneyMap, UserJourneyProgress } from '@/types/o
 
 // ── detect path ──────────────────────────────────────────────────────────────
 
-async function detectPath(_ethos_id: string): Promise<OrientationPath> {
-  return { path: 'explorer', confidence: 0, signals: [] } as OrientationPath;
+export interface OrientationMembershipSignal {
+  id: string;
+  role?: string;
+  profile?: string | null;
+}
+
+export interface DetectedOrientationPath {
+  path: OrientationPath['path'] | 'architect' | 'collaborator';
+  confidence: number;
+  signals: string[];
+}
+
+export async function detectPath(
+  ethos_id: string,
+  memberships: readonly OrientationMembershipSignal[] = [],
+  fallbackMember?: { ecosystem_id: string; profile?: string | null } | null,
+): Promise<DetectedOrientationPath> {
+  const match = memberships.find((e) => e.id === ethos_id);
+  const role = match?.role;
+  const profile = match
+    ? (match.profile ?? (fallbackMember?.ecosystem_id === ethos_id ? fallbackMember.profile : null))
+    : null;
+
+  if (profile === 'co_creator' || profile === 'builder' || role === 'owner' || role === 'admin') {
+    return { path: 'architect', confidence: 0.85, signals: ['Steward or builder role in ecosystem'] };
+  }
+  if (profile === 'collaborator' || role === 'mod') {
+    return { path: 'collaborator', confidence: 0.75, signals: ['Active collaborator or moderator'] };
+  }
+  return {
+    path: 'explorer',
+    confidence: memberships.some((e) => e.id === ethos_id) ? 0.6 : 0.4,
+    signals: ['Community orientation'],
+  };
 }
 
 export function useDetectPath(ethos_id: string) {
+  const { ecosystems, member } = useAuth();
+  const match = ecosystems.find((e) => e.id === ethos_id);
+  const profile = match
+    ? ((match as OrientationMembershipSignal).profile ?? (member?.ecosystem_id === ethos_id ? member.profile : null))
+    : null;
+  const role = match?.role ?? null;
   return useQuery({
-    queryKey: keys.orientation.path(ethos_id),
-    queryFn: () => detectPath(ethos_id),
+    queryKey: keys.orientation.path(ethos_id, role, profile),
+    queryFn: () => detectPath(ethos_id, ecosystems as OrientationMembershipSignal[], member),
     enabled: !!ethos_id,
   });
 }
@@ -34,10 +73,11 @@ interface RecommendJourneyResponse {
 }
 
 async function recommendJourney(ethos_id: string): Promise<RecommendJourneyResponse> {
-  let maps: any[] = [];
+  let maps: unknown[] = [];
   try {
     maps = await fetchEthosJourneyMaps(ethos_id);
-  } catch {
+  } catch (err) {
+    if ((err as { status?: number })?.status !== 404) throw err;
     // API may 404 if no journey maps exist yet
     maps = [];
   }
@@ -73,7 +113,8 @@ async function fetchUserProgress(ethos_id: string): Promise<UserJourneyProgress 
     const result = await fetchOrientationProgress(ethos_id);
     if (!result || Object.keys(result).length === 0) return null;
     return result as UserJourneyProgress;
-  } catch {
+  } catch (err) {
+    if ((err as { status?: number })?.status !== 404) throw err;
     // API may 404 if no progress exists yet
     return null;
   }
@@ -96,7 +137,7 @@ interface SaveProgressParams {
   step_key?: string;
   step_response?: unknown;
   status?: 'not_started' | 'in_progress' | 'complete' | 'opted_out';
-  orientation_path?: 'ready' | 'explorer';
+  orientation_path?: OrientationPath['path'] | 'architect' | 'collaborator';
   was_recommended?: boolean;
 }
 

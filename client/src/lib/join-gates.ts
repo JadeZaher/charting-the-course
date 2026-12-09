@@ -16,8 +16,24 @@ export function joinReturnPath(search: string, fallback = '/my-quiz-history'): s
   return value && !/^\/(?:login|quiz\/take|quiz\/results)(?:\/|\?|$)/.test(value) ? value : fallback;
 }
 
-export function quizForJoin(id: string, returnTo: string): string {
-  return `/quiz/take/${encodeURIComponent(id)}?returnTo=${encodeURIComponent(resolveInternalPath(returnTo) || '/welcome/consent')}`;
+export function joinTargetEcosystemId(search: string): string | undefined {
+  const value = new URLSearchParams(search).get('ecosystem')?.trim();
+  return value ? value : undefined;
+}
+
+export function quizForJoin(id: string, returnTo: string, ecosystemId?: string): string {
+  const base = `/quiz/take/${encodeURIComponent(id)}?returnTo=${encodeURIComponent(resolveInternalPath(returnTo) || '/welcome/consent')}`;
+  const eco = ecosystemId?.trim();
+  return eco ? `${base}&ecosystem=${encodeURIComponent(eco)}` : base;
+}
+
+export function quizResultsContinuePath(returnTo: string, autoJoin = false): string {
+  const safe = resolveInternalPath(returnTo);
+  const target = safe && !/^\/(?:login|quiz\/take|quiz\/results)(?:\/|\?|$)/.test(safe) ? safe : '/my-quiz-history';
+  if (!autoJoin || target === '/my-quiz-history') return target;
+  const url = new URL(target, 'https://neos.local');
+  url.searchParams.set('joinedQuiz', '1');
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 export function joinGateMessage(gates: JoinGates): string {

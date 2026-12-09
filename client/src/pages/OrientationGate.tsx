@@ -122,8 +122,14 @@ export default function OrientationGate() {
           <div>
             <div className="text-sm font-medium mb-1.5 flex items-center gap-2 flex-wrap">
               <span>Your detected path:</span>
-              <Badge variant={pathData.path === 'ready' ? 'default' : 'secondary'}>
-                {pathData.path === 'ready' ? '⚡ Ready to Join' : '🔭 Explorer'}
+              <Badge variant={pathData.path === 'explorer' ? 'secondary' : 'default'}>
+                {pathData.path === 'architect'
+                  ? 'Architect'
+                  : pathData.path === 'collaborator'
+                    ? 'Collaborator'
+                    : pathData.path === 'ready'
+                      ? 'Ready to Join'
+                      : 'Explorer'}
               </Badge>
             </div>
             {pathData.signals && pathData.signals.length > 0 && (

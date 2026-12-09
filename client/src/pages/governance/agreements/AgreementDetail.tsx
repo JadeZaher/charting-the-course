@@ -13,6 +13,7 @@ import { AgreementReviewDialog } from '@/components/governance/agreements/Agreem
 import { ActGatesPanel } from '@/components/governance/ActGatesPanel';
 import { RecordDecisionAction } from '@/components/governance/RecordDecisionDialog';
 import { useAgreement, useAttestAgreementConsent, useUpdateAgreementStatus, useWithdrawAgreementConsent, useRecordAgreementCeremony } from '@/hooks/use-governance';
+import { useWalkthroughConsent } from '@/hooks/use-bridge';
 import { useStatusExplanation } from '@/hooks/use-next-steps';
 import { formatDate } from '@/lib/utils';
 import { agreementStatusLabel, agreementStatusVariant } from '@/lib/agreement-status';
@@ -42,12 +43,16 @@ export default function AgreementDetail() {
   const statusMutation = useUpdateAgreementStatus(id);
   const explanation = useStatusExplanation('agreement', id);
   const consentMutation = useAttestAgreementConsent(id);
+  const letsTalkMutation = useWalkthroughConsent();
   const withdrawalMutation = useWithdrawAgreementConsent(id);
   const ceremonyMutation = useRecordAgreementCeremony(id);
   const [statusChanging, setStatusChanging] = useState(false);
   const [ceremonyEvidence, setCeremonyEvidence] = useState('');
   const [actNote, setActNote] = useState('');
   const [attestation, setAttestation] = useState('I have read and explicitly consent to this agreement.');
+  const [showLetsTalk, setShowLetsTalk] = useState(false);
+  const [letsTalkNote, setLetsTalkNote] = useState('');
+  const [letsTalkSent, setLetsTalkSent] = useState(false);
   const [withdrawalReason, setWithdrawalReason] = useState('');
   const [confirmingWithdrawal, setConfirmingWithdrawal] = useState(false);
 
@@ -220,17 +225,75 @@ export default function AgreementDetail() {
               onChange={(event) => setAttestation(event.target.value)}
               rows={3}
             />
-            <Button
-              type="button"
-              disabled={attestation.trim().length < 8 || consentMutation.isPending}
-              onClick={() => consentMutation.mutate(attestation.trim())}
-            >
-              Record My Consent
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={attestation.trim().length < 8 || consentMutation.isPending}
+                onClick={() => consentMutation.mutate(attestation.trim())}
+              >
+                I Consent
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={letsTalkMutation.isPending}
+                onClick={() => setShowLetsTalk((v) => !v)}
+                data-testid="button-agreement-lets-talk"
+              >
+                Have a question / Let's Talk
+              </Button>
+            </div>
+            {showLetsTalk && (
+              <div className="space-y-2 border-t border-border pt-3">
+                <Label htmlFor="agreement-lets-talk-note">Question for stewards</Label>
+                <Textarea
+                  id="agreement-lets-talk-note"
+                  rows={2}
+                  value={letsTalkNote}
+                  onChange={(e) => setLetsTalkNote(e.target.value)}
+                  placeholder="Share what you'd like to discuss before consenting…"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!letsTalkNote.trim() || letsTalkMutation.isPending}
+                    onClick={async () => {
+                      try {
+                        await letsTalkMutation.mutateAsync({
+                          agreementId: id,
+                          consent_stance: 'lets_talk',
+                          talk_note: letsTalkNote.trim(),
+                        });
+                        setShowLetsTalk(false);
+                        setLetsTalkSent(true);
+                      } catch {
+                        // Rendered below via letsTalkMutation.error
+                      }
+                    }}
+                  >
+                    {letsTalkMutation.isPending ? 'Sending…' : "Send Let's Talk note"}
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setShowLetsTalk(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+            {letsTalkSent && (
+              <p role="status" className="text-sm font-medium">
+                Sent to stewards for follow-up. Consent remains open until you're ready.
+              </p>
+            )}
           </div>
           {consentMutation.error && (
             <p className="text-sm text-destructive" role="alert">
               {apiErrorMessage(consentMutation.error)}
+            </p>
+          )}
+          {letsTalkMutation.error && (
+            <p className="text-sm text-destructive" role="alert">
+              {apiErrorMessage(letsTalkMutation.error)}
             </p>
           )}
         </div>
@@ -279,6 +342,20 @@ export default function AgreementDetail() {
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main column */}
         <div className="space-y-6 lg:col-span-2">
+          {/* Companion plain-language summary */}
+          {data.plain_summary && (
+            <Card className="border-2 border-strong-border">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">In plain language</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground" data-testid="agreement-plain-summary">
+                  {data.plain_summary}
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Full text — read before consent */}
           {data.text && (
             <Card>

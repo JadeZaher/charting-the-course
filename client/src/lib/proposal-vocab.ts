@@ -20,6 +20,7 @@ export const PROPOSAL_TYPE_OPTIONS: { value: ProposalType; label: string }[] =
 export const DECISION_TYPE_OPTIONS = [
   { value: 'consent', label: 'Consent', hint: 'Passes when enough members take a position and nobody objects.' },
   { value: 'consensus', label: 'Consensus', hint: 'Like consent, but nobody may stand aside: every position must be consent.' },
+  { value: 'rough_consensus', label: 'Rough Consensus — RFC 7282', hint: 'Every objection is explicitly addressed; a non-author caller declares rough consensus with a 48h confirmation window.' },
 ] as const;
 
 const PROPOSAL_PHASE_LABELS: Record<string, string> = {
@@ -165,6 +166,9 @@ export interface ConsentGateView {
 /** Plain words for how many members a consent round needs and where that number comes from. */
 export function quorumExplanation(gate: ConsentGateView, governingTitle?: string | null): string {
   if (!gate.required) return 'No consent round is required.';
+  if (gate.mode === 'rough_consensus') {
+    return 'Rough Consensus (RFC 7282): every objection must be addressed, followed by a non-author call and 48h confirmation window.';
+  }
   const consensus = gate.mode === 'consensus' ? ' Consensus: every position must be consent.' : '';
   if (gate.quorum_source === 'all_members') {
     return 'Needs every member who takes part to consent (nobody set a smaller number).';

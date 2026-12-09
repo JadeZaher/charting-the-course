@@ -9,11 +9,14 @@ import loginHeroImage from "@assets/generated_images/Login_hero_collaboration_il
 import { useState, useEffect, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCommunity } from "@/hooks/use-engagement";
 import { Link, Redirect, useLocation, useSearch } from "wouter";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { hasSavedIdentity, getSavedDid, clearKeyPair } from "@/lib/did-auth";
+import { getCachedDeviceDid } from "@/lib/device-key";
 import { DEFAULT_DESTINATION, safeRedirect } from "@/lib/post-login-redirect";
 import { CONSENT_GATE_PATH } from "@/lib/member-status";
+import { isHeldAtConsentGate } from "@/lib/consent-gate";
 import { signupEcosystemId } from "@/lib/signup-ecosystem";
 import { signInSuccessNotice } from "@/lib/sign-in-session";
 
@@ -50,8 +53,28 @@ export default function Login() {
   const search = useSearch();
   const [displayName, setDisplayName] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // An explicit invite link (?ecosystem=) opens on sign-up; a plain redirect may be a returning member, so it opens on sign-in.
-  const [authMode, setAuthMode] = useState<AuthMode>(() => (new URLSearchParams(window.location.search).has("ecosystem") ? "register" : "password"));
+  // G-Onboard: an invite link (?ecosystem=<id>, or ?redirect=/ethos/<id>) places the newcomer in that ecosystem.
+  const [signupEcosystem] = useState(() => signupEcosystemId(window.location.search));
+
+  // Raw query, not useSearch(): wouter unescapes it, which would split a nested "&".
+  // The OAuth error return carries no ?redirect=, so fall back to the stashed destination.
+  const [redirectTarget] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get("redirect");
+    if (requested) return safeRedirect(requested);
+    try {
+      return safeRedirect(window.sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY));
+    } catch {
+      return DEFAULT_DESTINATION;
+    }
+  });
+
+  // An explicit invite link (?ecosystem=) or a create-ecosystem redirect opens on sign-up;
+  // a plain redirect may be a returning member, so it opens on sign-in.
+  const [authMode, setAuthMode] = useState<AuthMode>(() => {
+    if (new URLSearchParams(window.location.search).has("ecosystem")) return "register";
+    if (redirectTarget === "/ecosystems/new" && !signupEcosystem) return "register";
+    return "password";
+  });
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -66,35 +89,28 @@ export default function Login() {
   useEffect(() => {
     if (usernameError && !isSubmitting) regUsernameRef.current?.focus();
   }, [usernameError, isSubmitting]);
-  // G-Onboard: an invite link (?ecosystem=<id>, or ?redirect=/ethos/<id>) places the newcomer in that ecosystem.
-  const [signupEcosystem] = useState(() => signupEcosystemId(window.location.search));
+
+  const communityQuery = useCommunity(signupEcosystem ?? "");
+  const invitedCommunity = signupEcosystem ? communityQuery.data : undefined;
 
   const {
     login,
+    loginWithDevice,
     loginWithCredentials,
     register,
     loginWithOAuth,
     oauthProviders,
     isLoading: isAuthLoading,
     isAuthenticated,
+    ecosystems,
+    member,
     pendingConsents,
     error: authError,
   } = useAuth();
 
   const hasIdentity = hasSavedIdentity();
   const savedDid = getSavedDid();
-
-  // Raw query, not useSearch(): wouter unescapes it, which would split a nested "&".
-  // The OAuth error return carries no ?redirect=, so fall back to the stashed destination.
-  const [redirectTarget] = useState(() => {
-    const requested = new URLSearchParams(window.location.search).get("redirect");
-    if (requested) return safeRedirect(requested);
-    try {
-      return safeRedirect(window.sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY));
-    } catch {
-      return DEFAULT_DESTINATION;
-    }
-  });
+  const savedDeviceDid = getCachedDeviceDid();
 
   // Handle OAuth error from redirect — clear stale cookies
   useEffect(() => {
@@ -119,9 +135,12 @@ export default function Login() {
     }
   }, [search, toast]);
 
-  // Redirect if already authenticated; a membership behind the consent gate goes to the gate first.
+  // Redirect if already authenticated; send users held at the consent gate there unless launching a new ecosystem.
   if (isAuthenticated && !isAuthLoading) {
-    return <Redirect to={pendingConsents.length ? CONSENT_GATE_PATH : redirectTarget} replace />;
+    const heldAtGate =
+      redirectTarget !== "/ecosystems/new" &&
+      isHeldAtConsentGate({ isAuthenticated, pendingConsents, memberships: ecosystems, member });
+    return <Redirect to={heldAtGate ? CONSENT_GATE_PATH : redirectTarget} replace />;
   }
 
   // Every failure below renders once, inline (AuthContext's authError, in apiErrorMessage words); no failure toasts.
@@ -130,8 +149,22 @@ export default function Login() {
     const notice = signInSuccessNotice(outcome);
     if (!notice) return;
     toast({ title: notice.title, description: notice.description });
-    setLocation(notice.consentRequired ? CONSENT_GATE_PATH : redirectTarget, { replace: true });
+    const goToGate = notice.consentRequired && redirectTarget !== "/ecosystems/new";
+    setLocation(goToGate ? CONSENT_GATE_PATH : redirectTarget, { replace: true });
   }
+
+  const handleDeviceLogin = async () => {
+    setFormError(null);
+    setIsSubmitting(true);
+    stashRedirect(null);
+    try {
+      finishSignIn(await loginWithDevice());
+    } catch {
+      // Shown inline as authError.
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleDIDLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -191,7 +224,8 @@ export default function Login() {
           ? "One more step: read and consent to your ecosystem's agreements."
           : "Welcome to NEOS!",
       });
-      setLocation(outcome.consentRequired ? CONSENT_GATE_PATH : redirectTarget, { replace: true });
+      const goToGate = outcome.consentRequired && redirectTarget !== "/ecosystems/new";
+      setLocation(goToGate ? CONSENT_GATE_PATH : redirectTarget, { replace: true });
     } catch (err) {
       // Shown inline as authError (a sign-up link to a private or unknown ecosystem reads "Ecosystem not found"),
       // except a taken username, which goes under its field.
@@ -234,7 +268,7 @@ export default function Login() {
           <ThemeToggle />
         </div>
 
-        <div className="mx-auto w-full max-w-2xl space-y-10">
+        <div className="mx-auto w-full max-w-2xl space-y-8">
           <div className="space-y-4">
             <p className="text-xs font-bold uppercase tracking-[0.18em]">Secure community access</p>
             <h1 className="text-5xl font-black uppercase leading-[0.9] tracking-[-0.05em] sm:text-7xl">Welcome to NEOS.</h1>
@@ -242,6 +276,43 @@ export default function Login() {
               Sign in to your ecosystem, governance work, and shared agreements.
             </p>
           </div>
+
+          {invitedCommunity && (
+            <section
+              data-testid="invite-ecosystem-banner"
+              aria-labelledby="invite-ecosystem-heading"
+              className="space-y-2 border-2 border-strong-border bg-card p-5 sm:p-6"
+            >
+              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-muted-foreground">
+                You've been invited to join
+              </p>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 id="invite-ecosystem-heading" className="text-2xl font-black tracking-tight">
+                  {invitedCommunity.name}
+                </h2>
+                {invitedCommunity.location && (
+                  <span className="text-sm font-medium text-muted-foreground">{invitedCommunity.location}</span>
+                )}
+              </div>
+              {invitedCommunity.description && (
+                <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+                  {invitedCommunity.description}
+                </p>
+              )}
+              <p className="pt-1 text-sm font-medium text-foreground">
+                Create your account or sign in below to join {invitedCommunity.name}.
+              </p>
+            </section>
+          )}
+
+          {redirectTarget === "/ecosystems/new" && !signupEcosystem && (
+            <div
+              data-testid="create-ecosystem-banner"
+              className="border-2 border-strong-border bg-card p-4 text-sm font-medium"
+            >
+              Create your account or sign in to launch your new ecosystem.
+            </div>
+          )}
 
           <Card className="rounded-none border-foreground shadow-none">
             <CardHeader className="border-b border-foreground text-left">
@@ -253,7 +324,9 @@ export default function Login() {
               </CardTitle>
               <CardDescription>
                 {authMode === "register"
-                  ? 'Create a new account with username and password'
+                  ? redirectTarget === "/ecosystems/new" && !signupEcosystem
+                    ? 'Create an account to start your ecosystem'
+                    : 'Create a new account with username and password'
                   : 'Enter your credentials to access your ecosystem'}
               </CardDescription>
             </CardHeader>
@@ -283,10 +356,48 @@ export default function Login() {
                           <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
                         </svg>
                       )}
-                      Continue with {provider.name}
+                      {provider.id === "azoa" ? "Sign in with AZOA" : `Continue with ${provider.name}`}
                     </Button>
                   ))}
+                  {savedDeviceDid && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => void handleDeviceLogin()}
+                      disabled={isSubmitting}
+                      data-testid="button-device-key-login"
+                    >
+                      <KeyRound className="w-4 h-4 mr-2" aria-hidden="true" />
+                      Sign in with this device key
+                    </Button>
+                  )}
                   <div className="relative my-4">
+                    <div className="absolute inset-0 flex items-center">
+                      <span className="w-full border-t" />
+                    </div>
+                    <div className="relative flex justify-center text-xs font-bold uppercase tracking-[0.18em]">
+                      <span className="bg-card px-3 text-muted-foreground">or</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Standalone device key button when no OAuth providers are configured */}
+              {oauthProviders.length === 0 && savedDeviceDid && authMode === "password" && (
+                <div className="space-y-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => void handleDeviceLogin()}
+                    disabled={isSubmitting}
+                    data-testid="button-device-key-login"
+                  >
+                    <KeyRound className="w-4 h-4 mr-2" aria-hidden="true" />
+                    Sign in with this device key
+                  </Button>
+                  <div className="relative my-2">
                     <div className="absolute inset-0 flex items-center">
                       <span className="w-full border-t" />
                     </div>
@@ -448,7 +559,7 @@ export default function Login() {
               {authMode === "register" && (
                 <>
                   <form onSubmit={handleRegister} className="space-y-4">
-                    {signupEcosystem && (
+                    {signupEcosystem && !invitedCommunity && (
                       <p className="border-l-4 border-strong-border pl-3 text-sm text-muted-foreground">
                         This sign-up link adds you to the ecosystem that shared it.
                       </p>

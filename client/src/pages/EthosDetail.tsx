@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 import { useEthosDetail } from '@/hooks/useEthos';
 import { useCommunity } from '@/hooks/use-engagement';
 import { useAuth } from '@/contexts/AuthContext';
-import { membershipStanding } from '@/lib/ecosystem-join';
+import { isStewardIn, membershipStanding } from '@/lib/ecosystem-join';
 import { useJoinEcosystem } from '@/hooks/use-onboarding';
 import { fetchEthosJourneyMaps } from '@/lib/api-client';
 import { resolveExternalUrl, resolveMediaUrl, resolveMiroEmbedUrl } from '@/lib/media';
@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FitCheck } from '@/components/discovery/FitCheck';
 import { EcosystemHome } from '@/components/ethos/EcosystemHome';
+import { InviteFunnelCard } from '@/components/governance/ecosystems/InviteFunnelCard';
 import { apiErrorMessage } from '@/lib/api-error-message';
 import { headerStatus, publicMemberCount, spaceViewer } from '@/lib/space-home';
 import { spaceHomeCopy } from '@/lib/space-home-copy';
@@ -90,6 +91,7 @@ export default function EthosDetail() {
   });
   const journeyMaps = journeyQuery.data ?? [];
   const isMember = viewer === 'member';
+  const isSteward = isStewardIn(ethos.id, ecosystems);
   const purpose = ethos.description || ethos.tagline || null;
 
   return (
@@ -224,6 +226,14 @@ export default function EthosDetail() {
         </div>
 
         <aside className="space-y-6 lg:col-span-4">
+          {isMember && (
+            <InviteFunnelCard
+              ecosystemId={ethos.id}
+              ecosystemName={ethos.name}
+              isSteward={isSteward}
+              compact
+            />
+          )}
           {phase && (
             <p className="text-sm text-muted-foreground">Phase: {phase}</p>
           )}

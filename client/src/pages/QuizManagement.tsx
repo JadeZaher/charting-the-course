@@ -121,7 +121,7 @@ function validateSurveyJson(json: any, mode: string): { valid: boolean; error?: 
 export default function QuizManagement() {
   const { toast } = useToast();
   const { member } = useAuth();
-  const { selected, ecosystems } = useEcosystem();
+  const { selected, ecosystems, selectEcosystem } = useEcosystem();
   const [location, setLocation] = useLocation();
   const [isCreating, setIsCreating] = useState(false);
   const [editingQuiz, setEditingQuiz] = useState<Quiz | null>(null);
@@ -129,10 +129,22 @@ export default function QuizManagement() {
   const [newQuiz, setNewQuiz] = useState<QuizFormState>({ ...EMPTY_FORM });
   const [editQuiz, setEditQuiz] = useState<QuizFormState>({ ...EMPTY_FORM });
 
+  const requestedEcosystemId = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('ecosystem') ?? ''
+    : '';
+  const activeEcosystemId =
+    (requestedEcosystemId && ecosystems.some((e) => e.id === requestedEcosystemId) ? requestedEcosystemId : selected?.id) ?? '';
+
+  useEffect(() => {
+    if (requestedEcosystemId && ecosystems.some((e) => e.id === requestedEcosystemId) && selected?.id !== requestedEcosystemId) {
+      selectEcosystem(requestedEcosystemId);
+    }
+  }, [requestedEcosystemId, ecosystems, selected?.id, selectEcosystem]);
+
   // Build query params scoped to selected ecosystem
   const queryParams: Record<string, string> = {};
-  if (selected) {
-    queryParams.ecosystem_id = selected.id;
+  if (activeEcosystemId) {
+    queryParams.ecosystem_id = activeEcosystemId;
   }
 
   const { data: quizzes, isLoading } = useQuery({
@@ -211,7 +223,7 @@ export default function QuizManagement() {
         allow_retakes: quizData.allow_retakes,
         is_published: false,
         created_by: member?.id,
-        ...(selected?.id && { ecosystem_id: selected.id }),
+        ...(activeEcosystemId && { ecosystem_id: activeEcosystemId }),
       });
     },
     invalidates: affects.quizzes,

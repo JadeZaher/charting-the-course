@@ -1,7 +1,9 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchMe, fetchChallenge, fetchVerify, fetchLogout, loginWithPassword, registerAccount, resetDid, linkDid, getOAuthUrl, fetchOAuthProviders } from '@/lib/api-client';
 import { generateKeyPair, signChallenge, saveKeyPair, loadKeyPair, clearKeyPair, publicKeyToDid } from '@/lib/did-auth';
+import { loginWithDeviceKey } from '@/lib/device-key';
 import type { AuthMeResponse, MemberSummary, EcosystemSummary, OAuthProvider, PendingConsentGate } from '@/types/api';
 import { resolveExternalUrl } from '@/lib/media';
 import { apiErrorMessage } from '@/lib/api-error-message';
@@ -30,6 +32,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (displayName?: string, ecosystemId?: string) => Promise<SignInOutcome>;
+  loginWithDevice: () => Promise<SignInOutcome>;
   loginWithCredentials: (username: string, password: string) => Promise<SignInOutcome>;
   /** `ecosystemId` places the newcomer in the ecosystem their sign-up link names (lib/signup-ecosystem.ts). */
   register: (username: string, password: string, displayName?: string, ecosystemId?: string) => Promise<SignInOutcome>;
@@ -66,14 +69,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     document.cookie = 'neos_selected_ecosystems=; Max-Age=0; path=/;';
   }
 
-  /** Store one /auth/me answer. */
+  /** Store one /auth/me answer synchronously before callers navigate. */
   function applySession(data: AuthMeResponse) {
-    setUser(data.user ?? null);
-    setIsNodeAdmin(data.is_node_admin === true);
-    setMember(data.member);
-    setEcosystems(data.ecosystems);
-    setPendingConsents(data.pending_consents ?? []);
-    setIsPlatformAdmin(data.is_platform_admin === true);
+    flushSync(() => {
+      setUser(data.user ?? null);
+      setIsNodeAdmin(data.is_node_admin === true);
+      setMember(data.member);
+      setEcosystems(data.ecosystems);
+      setPendingConsents(data.pending_consents ?? []);
+      setIsPlatformAdmin(data.is_platform_admin === true);
+    });
   }
 
   function clearSession() {
@@ -159,6 +164,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Session cookie is set by the response. Now fetch full member data.
       return await checkSession();
     } catch (err) {
+      setError(apiErrorMessage(err));
+      throw err;
+    }
+  }, []);
+
+  const loginWithDevice = useCallback(async () => {
+    setError(null);
+    try {
+      await loginWithDeviceKey();
+      return await checkSession();
+    } catch (err) {
+      clearAuthCookies();
       setError(apiErrorMessage(err));
       throw err;
     }
@@ -266,6 +283,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!user?.id || !!member,
         isLoading,
         login,
+        loginWithDevice,
         loginWithCredentials,
         register,
         loginWithOAuth,

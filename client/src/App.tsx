@@ -60,6 +60,12 @@ import { DecisionList, DecisionDetail } from '@/pages/governance/decisions';
 import { OnboardingList, OnboardingCeremony } from '@/pages/governance/onboarding';
 import { ConflictList, ConflictDetail, ConflictForm } from '@/pages/governance/conflicts';
 const RepairAgreementForm = lazy(() => import('./pages/governance/conflicts/RepairAgreementForm'));
+const GovernanceCalendar = lazy(() => import('./pages/governance/calendar/GovernanceCalendar'));
+const AutomationRules = lazy(() => import('./pages/settings/AutomationRules'));
+const BridgeRooms = lazy(() => import('./pages/settings/BridgeRooms'));
+const AzoaSettings = lazy(() => import('./pages/settings/AzoaSettings'));
+const WelcomeBridgePage = lazy(() => import('./pages/WelcomeBridgePage'));
+const ChartersPage = lazy(() => import('./pages/governance/charters/ChartersPage'));
 import { EcosystemListPage, EcosystemDetailPage, EcosystemFormPage } from '@/pages/governance/ecosystems';
 import { EmergencyDashboard, EmergencyDetail } from '@/pages/governance/emergency';
 import { ExitList, ExitDetail, ExitForm } from '@/pages/governance/exit';
@@ -308,6 +314,9 @@ function AuthenticatedRoutes() {
       <Route path="/welcome/consent">
         <ProtectedRoute component={ConsentGatePage} />
       </Route>
+      <Route path="/welcome/bridge">
+        <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={WelcomeBridgePage} /></Suspense>
+      </Route>
 
       {/* Legacy member-surface paths — folded into /me */}
       <Route path="/profile">
@@ -448,6 +457,23 @@ function AuthenticatedRoutes() {
       {/* Compliance */}
       <Route path="/compliance">
         <ProtectedRoute component={ComplianceDashboard} />
+      </Route>
+
+      {/* Governance Calendar, Charters & Settings */}
+      <Route path="/calendar">
+        <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={GovernanceCalendar} /></Suspense>
+      </Route>
+      <Route path="/charters">
+        <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={ChartersPage} /></Suspense>
+      </Route>
+      <Route path="/settings/automations">
+        <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={AutomationRules} /></Suspense>
+      </Route>
+      <Route path="/settings/bridge">
+        <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={BridgeRooms} /></Suspense>
+      </Route>
+      <Route path="/settings/azoa">
+        <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={AzoaSettings} /></Suspense>
       </Route>
 
       {/* Notification settings — folded into /me */}

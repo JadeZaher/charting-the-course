@@ -21,6 +21,9 @@ export interface ConsentGateInput extends MembershipsInput {
 /** What a gated member may still open: the gate, the agreements it asks them to read, the ethos, orientation, and public pages. */
 const READABLE_WHILE_GATED: readonly RegExp[] = [
   new RegExp(`^${CONSENT_GATE_PATH}$`),
+  /^\/welcome\/bridge$/,
+  /^\/login$/,
+  /^\/ecosystems\/new$/,
   /^\/agreements\/(?!new$)[^/]+(?:\/history)?$/,
   /^\/ethos(?:\/.*)?$/,
   // G-Onboard: the framework's order is walkthrough first, then consent.

@@ -112,8 +112,19 @@ function ActivityRow({ activity }: { activity: ActivityItem }) {
   );
 }
 
+function queueUrgency(
+  due: ReturnType<typeof dueStatus>,
+  kind: string,
+): { label: 'Overdue' | 'Due soon' | 'Action needed' | 'Next'; variant: 'destructive' | 'warning' | 'outline' } {
+  if (due?.overdue) return { label: 'Overdue', variant: 'destructive' };
+  if (due && (due.text === 'Due today' || due.text === 'Due tomorrow')) return { label: 'Due soon', variant: 'warning' };
+  if (due || kind === 'emergency' || kind === 'conflict' || kind === 'audit') return { label: 'Action needed', variant: 'outline' };
+  return { label: 'Next', variant: 'outline' };
+}
+
 function QueueRow({ item, index, now, showEcosystem }: { item: NextStepItem; index: number; now: Date; showEcosystem: boolean }) {
   const due = dueStatus(item.due, item.overdue, now, formatDue);
+  const urgency = queueUrgency(due, item.kind);
   return (
     <li>
       <Link
@@ -136,9 +147,20 @@ function QueueRow({ item, index, now, showEcosystem }: { item: NextStepItem; ind
             </p>
           )}
         </div>
-        <Badge variant={due?.overdue ? 'destructive' : 'secondary'} className="w-fit rounded-none uppercase tracking-wide">
-          {nextStepKindLabel(item.kind)}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          <Badge
+            variant={urgency.variant}
+            className={urgency.variant === 'outline' ? 'w-fit rounded-none uppercase tracking-wide group-hover:border-background/60 group-hover:text-background' : 'w-fit rounded-none uppercase tracking-wide'}
+          >
+            {urgency.label}
+          </Badge>
+          <Badge variant={due?.overdue ? 'destructive' : 'secondary'} className="w-fit rounded-none uppercase tracking-wide">
+            {nextStepKindLabel(item.kind)}
+          </Badge>
+          <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.12em]">
+            Open <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
+          </span>
+        </div>
       </Link>
     </li>
   );
@@ -248,7 +270,7 @@ export default function Dashboard() {
         <section aria-labelledby="attention-title" className="border-2 border-strong-border bg-card">
           <div className="flex items-start justify-between gap-5 border-b-2 border-strong-border p-5 sm:p-6">
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-warning">02 / Decision queue</p>
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-warning">01 / Decision queue</p>
               <h2 id="attention-title" className="mt-2 text-3xl font-black tracking-[-0.035em]">Needs your attention.</h2>
             </div>
             <span className="text-4xl font-black tabular-nums" aria-label={pendingActionCount === null ? 'Pending actions unavailable' : `${pendingActionCount} pending actions`}>
@@ -333,7 +355,7 @@ export default function Dashboard() {
       <section aria-labelledby="governance-pulse-title" className="space-y-5">
         <div className="flex items-end justify-between gap-5 border-b border-border pb-3">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-muted-foreground">01 / Governance pulse</p>
+            <p className="text-xs font-black uppercase tracking-[0.18em] text-muted-foreground">02 / Governance pulse</p>
             <h2 id="governance-pulse-title" className="mt-2 text-3xl font-black tracking-[-0.035em]">The operating record at a glance.</h2>
           </div>
           <p className="hidden text-sm text-muted-foreground sm:block">Select any metric to inspect its source records.</p>
