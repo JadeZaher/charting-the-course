@@ -171,10 +171,10 @@ export default function About() {
           <dl className="grid border-l border-t border-foreground sm:grid-cols-2">
             {ABOUT_TERMS.map((item, index) => (
               <div key={item.term} className="min-h-48 border-b border-r border-foreground bg-card p-6 sm:p-8">
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="text-xl font-black uppercase">{item.term}</dt>
-                  <span className="font-mono text-xs text-muted-foreground">0{index + 1}</span>
-                </div>
+                <dt className="flex items-start justify-between gap-4 text-xl font-black uppercase">
+                  <span>{item.term}</span>
+                  <span className="font-mono text-xs font-normal text-muted-foreground" aria-hidden="true">0{index + 1}</span>
+                </dt>
                 <dd className="mt-8 max-w-xl text-sm leading-relaxed text-muted-foreground">{item.def}</dd>
               </div>
             ))}
