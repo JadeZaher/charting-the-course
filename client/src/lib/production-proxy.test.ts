@@ -51,3 +51,36 @@ test('the image defaults the upstream and lets an env var override it', () => {
   assert.match(dockerfile, /envsubst '\\\$PORT \\\$BACKEND_URL \\\$BACKEND_HOST'/);
   assert.equal(dockerfile.includes('ENV BACKEND_URL=https://neos-operating-system-production.up.railway.app/'), false);
 });
+
+test('nginx sets all 6 security headers at server level and preserves them in PWA locations with custom add_header', () => {
+  assert.match(
+    nginx,
+    /map \$neos_forwarded_proto \$neos_hsts \{\r?\n\s+https\s+"max-age=31536000; includeSubDomains";\r?\n\s+default "";\r?\n\}/,
+  );
+  const serverStart = nginx.indexOf('index index.html;');
+  const firstLocation = nginx.indexOf('location ^~ /api/');
+  assert.ok(serverStart >= 0 && firstLocation > serverStart);
+  const serverTop = nginx.slice(serverStart, firstLocation);
+  const blocks = [
+    ['server', serverTop],
+    ['sw.js', blockAfter(nginx, 'location = /sw.js')],
+    ['manifest.json', blockAfter(nginx, 'location = /manifest.json')],
+    ['manifest.webmanifest', blockAfter(nginx, 'location = /manifest.webmanifest')],
+  ] as const;
+
+  const expectedDirectives = [
+    /add_header Strict-Transport-Security \$neos_hsts always;/,
+    /add_header X-Content-Type-Options "nosniff" always;/,
+    /add_header X-Frame-Options "DENY" always;/,
+    /add_header Content-Security-Policy "frame-ancestors 'none'" always;/,
+    /add_header Referrer-Policy "strict-origin-when-cross-origin" always;/,
+    /add_header Permissions-Policy "camera=\(\), microphone=\(\), geolocation=\(\), payment=\(\), usb=\(\)" always;/,
+  ];
+  for (const [name, block] of blocks) {
+    for (const pattern of expectedDirectives) {
+      assert.match(block, pattern, `${name} missing ${pattern}`);
+    }
+    const nosniffMatches = block.match(/add_header X-Content-Type-Options\b/g) ?? [];
+    assert.equal(nosniffMatches.length, 1, `${name} should emit X-Content-Type-Options once`);
+  }
+});
