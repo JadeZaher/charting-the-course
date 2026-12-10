@@ -589,10 +589,11 @@ test("contact is a public page and llms.txt lists only real public URLs", () => 
 
   const xml = sitemapXml();
   const map = llmsTxt();
+  const normalizeLineEndings = (text: string) => text.replace(/\r\n/g, "\n");
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-  assert.equal(readFileSync(resolve(root, "public/robots.txt"), "utf8"), ROBOTS_TXT);
-  assert.equal(readFileSync(resolve(root, "public/sitemap.xml"), "utf8"), xml);
-  assert.equal(readFileSync(resolve(root, "public/llms.txt"), "utf8"), map);
+  assert.equal(normalizeLineEndings(readFileSync(resolve(root, "public/robots.txt"), "utf8")), ROBOTS_TXT);
+  assert.equal(normalizeLineEndings(readFileSync(resolve(root, "public/sitemap.xml"), "utf8")), xml);
+  assert.equal(normalizeLineEndings(readFileSync(resolve(root, "public/llms.txt"), "utf8")), map);
   for (const page of PUBLIC_PAGES.filter((item) => item.indexable)) {
     assert.ok(xml.includes(page.canonical), page.path);
     assert.ok(map.includes(page.canonical), page.path);
