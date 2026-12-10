@@ -63,10 +63,18 @@ test('the image defaults the upstream and lets an env var override it', () => {
 });
 
 test('nginx sets all 6 security headers at server level and preserves them in PWA locations with custom add_header', () => {
-  assert.match(
-    nginx,
-    /map \$neos_forwarded_proto \$neos_hsts \{\r?\n\s+https\s+"max-age=31536000; includeSubDomains";\r?\n\s+default "";\r?\n\}/,
+  const hstsMatch = nginx.match(
+    /map \$neos_forwarded_proto \$neos_hsts \{\r?\n\s+([^\s]+)\s+"max-age=31536000; includeSubDomains";\r?\n\s+default\s+"";\r?\n\}/,
   );
+  assert.ok(hstsMatch, 'missing map $neos_forwarded_proto $neos_hsts');
+  const hstsKey = hstsMatch[1];
+  assert.equal(hstsKey, '~*^https(\\s*,|$)');
+  const hstsRegex = new RegExp(hstsKey.slice(2), 'i');
+  assert.equal(hstsRegex.test('https'), true);
+  assert.equal(hstsRegex.test('HTTPS'), true);
+  assert.equal(hstsRegex.test('https, http'), true);
+  assert.equal(hstsRegex.test('http, https'), false);
+  assert.equal(hstsRegex.test('http'), false);
   const serverStart = nginx.indexOf('index index.html;');
   const firstLocation = nginx.indexOf('location ^~ /api/');
   assert.ok(serverStart >= 0 && firstLocation > serverStart);
