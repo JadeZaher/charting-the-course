@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { Link, useLocation, useRoute } from 'wouter';
 import { Bookmark, Check, KeyRound } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { OwnerContact } from '@/components/ethos/OwnerContact';
 import { useCommunities, useCommunity } from '@/hooks/use-engagement';
 import { useDocumentMeta } from '@/hooks/use-document-meta';
 import { communityEntryPath, engagementPath } from '@/lib/engagement';
 import { createEcosystemEntryHref } from '@/lib/ecosystem-invite';
+import { membershipStanding } from '@/lib/ecosystem-join';
 import { resolveMediaUrl } from '@/lib/media';
 import { apiErrorMessage } from '@/lib/api-error-message';
 import {
@@ -13,8 +15,9 @@ import {
   getSavedJourneyTargets,
   recordDeviceTouch,
 } from '@/lib/device-key';
+import { communityOwnerContact, communitySignInHref, ownerContactLine, showsCommunityUpdates, spaceViewer } from '@/lib/space-home';
 import { InlineText } from '@/components/InlineText';
-import { COMMUNITIES_PAGE, INTRO, plainParagraph } from '@/lib/public-documents';
+import { INTRO, communitiesShellMeta, plainParagraph } from '@/lib/public-documents';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { QueryFeedback } from '@/components/engagement/QueryFeedback';
@@ -32,9 +35,10 @@ function CommunityHeader() {
   </nav>;
 }
 export default function Communities() {
-  useDocumentMeta(COMMUNITIES_PAGE.title, COMMUNITIES_PAGE.description, '/communities');
+  const [location, navigate] = useLocation();
+  const meta = communitiesShellMeta(location);
+  useDocumentMeta(meta.title, meta.description, meta.path);
   const { isAuthenticated, refreshSession } = useAuth();
-  const [, navigate] = useLocation();
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [savedTargets, setSavedTargets] = useState<string[]>(() => getSavedJourneyTargets());
@@ -137,9 +141,11 @@ export default function Communities() {
     <div className="grid gap-5 md:grid-cols-2">{items.map(community => {
       const image = resolveMediaUrl(community.logo_url);
       const isSaved = savedTargets.includes(community.id);
+      const ownerLine = ownerContactLine(community);
       return <article key={community.id} className="flex flex-col border-2 border-strong-border bg-card p-5">
         {image && <img src={image} alt="" loading="lazy" className="mb-4 h-40 w-full object-cover" />}
         <h2 className="text-2xl font-black">{community.name}</h2>{community.location && <p className="mt-1 text-sm text-muted-foreground">{community.location}</p>}
+        {ownerLine && <p className="mt-2 text-sm">{ownerLine}</p>}
         <p className="my-4 whitespace-pre-line break-words">{community.description || 'Visit this community to learn more about participating.'}</p>
         {!!community.tags?.length && <p className="mb-4 text-sm text-muted-foreground">{community.tags.join(' · ')}</p>}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
@@ -183,16 +189,25 @@ export function CommunityPreviewPage() {
   const [, route] = useRoute('/communities/:id');
   const id = route?.id ?? '';
   const query = useCommunity(id);
-  const { isAuthenticated, ecosystems, pendingConsents } = useAuth();
+  const { isAuthenticated, ecosystems, pendingConsents, member, user } = useAuth();
   const community = query.data;
   const membership = ecosystems.find(item => item.id === id);
+  const owner = community ? communityOwnerContact({
+    viewer: spaceViewer(isAuthenticated, membershipStanding(id, ecosystems)),
+    owner: community,
+    signInHref: communitySignInHref(community.id),
+    communityName: community.name,
+    viewerIdentity: member || user ? { id: member?.id, display_name: member?.display_name || user?.display_name } : null,
+  }) : null;
+  const showUpdates = showsCommunityUpdates(isAuthenticated, membership?.membership_status);
   const pending = pendingConsents.some(item => item.ecosystem_id === id) || membership?.membership_status === 'pending_consent';
   const active = membership?.membership_status === 'active';
   return <div className="mx-auto w-full max-w-4xl space-y-8 p-5 sm:p-8">
     <CommunityHeader /><QueryFeedback pending={query.isPending} error={query.error} retry={query.refetch} />
     {community && !query.isError && <>
       <header><p className="text-sm font-semibold text-muted-foreground">Community preview</p><h1 className="mt-2 text-4xl font-black">{community.name}</h1>{community.location && <p className="mt-2 text-muted-foreground">{community.location}</p>}<p className="mt-5 whitespace-pre-line break-words leading-7">{community.description || 'Learn about this community and its expectations before participating.'}</p></header>
-      <section className="space-y-4 border-2 border-strong-border bg-card p-5" aria-labelledby="community-join-title"><h2 id="community-join-title" className="text-2xl font-bold">Make your next connection</h2><p>Read the community’s expectations, then complete any configured agreements and onboarding questions. Following updates is separate from joining.</p><Link href={communityEntryPath(id, isAuthenticated)} className="inline-flex min-h-11 items-center bg-primary px-5 py-3 font-bold text-primary-foreground">{pending ? 'Continue joining' : active ? 'Open community' : 'Join this community'}</Link>{isAuthenticated && <Link className="ml-0 inline-flex min-h-11 items-center px-4 text-link underline" href={`/settings/notifications?scope=ecosystem&id=${encodeURIComponent(id)}`}>Manage community updates</Link>}</section>
+      {owner && <section className="border-2 border-strong-border bg-card p-5" aria-label={owner.label}><OwnerContact owner={owner} /></section>}
+      <section className="space-y-4 border-2 border-strong-border bg-card p-5" aria-labelledby="community-join-title"><h2 id="community-join-title" className="text-2xl font-bold">Make your next connection</h2><p>Read the community’s expectations, then complete any configured agreements and onboarding questions. Following updates is separate from joining.</p><Link href={communityEntryPath(id, isAuthenticated)} className="inline-flex min-h-11 items-center bg-primary px-5 py-3 font-bold text-primary-foreground">{pending ? 'Continue joining' : active ? 'Open community' : 'Join this community'}</Link>{showUpdates && <Link className="ml-0 inline-flex min-h-11 items-center px-4 text-link underline" href={`/settings/notifications?scope=ecosystem&id=${encodeURIComponent(id)}`}>Manage community updates</Link>}</section>
       <section aria-labelledby="public-opportunities-title"><h2 id="public-opportunities-title" className="text-2xl font-bold">Community opportunities</h2>{community.opportunities_require_sign_in ? <Link href={communityEntryPath(id, false)} className="mt-3 inline-flex min-h-11 items-center text-link underline">Sign in to see community opportunities</Link> : community.opportunities?.length ? <ul className="mt-4 divide-y divide-border">{community.opportunities.map(item => <li key={item.id}><Link href={engagementPath(item.url, '/discover')} className="inline-flex min-h-11 items-center py-3 text-link underline">{item.title}</Link></li>)}</ul> : <p className="mt-3 text-muted-foreground">No opportunities are listed right now. Joining opens the participation paths available to members.</p>}</section>
       <footer className="border-t border-border pt-6">
         <Link href={createEcosystemEntryHref(isAuthenticated)} className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground">

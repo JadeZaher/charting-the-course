@@ -19,6 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { MemberNavItem } from "@/components/LockedNavItem";
 import {
   LayoutDashboard,
   User,
@@ -41,18 +42,18 @@ import {
   ClipboardCheck,
   ChevronDown,
   MessageSquare,
+  Mail,
   Bell,
   Calendar,
   Package,
   Flag, // FX-Exchange: Moderation
-  Lock,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { NodeAdminBadge } from "@/components/NodeAdminBadge";
 import { CONSENT_GATE_PATH, memberStatusLabel } from "@/lib/member-status";
 import { isHeldAtConsentGate } from "@/lib/consent-gate";
-import { isNavDestinationLocked, lockedNavLabel } from "@/lib/locked-nav";
-import { canOpenAdminPanel, visibleNavItems, type NavAccess } from "@/lib/nav-access";
+import { isNavDestinationLocked, pendingMembershipEcosystemId } from "@/lib/locked-nav";
+import { canManageQuizzes, canOpenAdminPanel, visibleNavItems, type NavAccess } from "@/lib/nav-access";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useNavPermissions } from "@/hooks/use-nav-permissions";
 import { useEcosystem } from "@/contexts/EcosystemContext";
@@ -166,43 +167,15 @@ function MenuItemWithTooltip({
 }) {
   const { isAuthenticated, pendingConsents, ecosystems, member, isNodeAdmin } = useAuth();
   const held = isHeldAtConsentGate({ isAuthenticated, pendingConsents, memberships: ecosystems, member });
-  const lockedLabel = isNavDestinationLocked(item.url, { held, isNodeAdmin }) ? lockedNavLabel(item.title) : null;
-  const button = lockedLabel ? (
-    <SidebarMenuButton asChild isActive={false}>
-      <button
-        type="button"
-        aria-disabled="true"
-        aria-label={lockedLabel}
-        title={lockedLabel}
-        data-testid={`link-${item.title.toLowerCase().replace(' ', '-')}`}
-        className="cursor-not-allowed"
-        onClick={(event) => event.preventDefault()}
-      >
-        <item.icon className="h-4 w-4" aria-hidden="true" />
-        <span>{item.title}</span>
-        {!isCollapsed && <Lock className="ml-auto h-3.5 w-3.5" aria-hidden="true" />}
-      </button>
-    </SidebarMenuButton>
-  ) : (
-    <SidebarMenuButton asChild isActive={isActive}>
-      <Link href={item.url} data-testid={`link-${item.title.toLowerCase().replace(' ', '-')}`}>
-        <item.icon className="h-4 w-4" />
-        <span>{item.title}</span>
-      </Link>
-    </SidebarMenuButton>
-  );
-
-  if (!lockedLabel && !isCollapsed) return button;
-
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {button}
-      </TooltipTrigger>
-      <TooltipContent side="right" className="max-w-xs">
-        {lockedLabel ?? item.title}
-      </TooltipContent>
-    </Tooltip>
+    <MemberNavItem
+      item={item}
+      isActive={isActive}
+      isCollapsed={isCollapsed}
+      held={held}
+      isNodeAdmin={isNodeAdmin}
+      ecosystemId={pendingMembershipEcosystemId({ pendingConsents, member })}
+    />
   );
 }
 
@@ -461,15 +434,18 @@ export function AppSidebar() {
             <SidebarGroupLabel>Content Management</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {visibleFacilitatorItems.map((item) => (
+                {visibleFacilitatorItems.map((item) => {
+                  const title = item.access === 'quiz-steward' && !canManageQuizzes(permissions) ? 'Create a quiz' : item.title;
+                  return (
                   <SidebarMenuItem key={item.title}>
                     <MenuItemWithTooltip
-                      item={item}
+                      item={{ ...item, title }}
                       isActive={location === item.url || (item.url === '/admin#shares-needs' && location === '/admin')}
                       isCollapsed={isCollapsed}
                     />
                   </SidebarMenuItem>
-                ))}
+                  );
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -508,7 +484,10 @@ export function AppSidebar() {
 
       </SidebarContent>
 
-      <SidebarGroup><SidebarGroupContent><SidebarMenu><SidebarMenuItem><MenuItemWithTooltip item={{ title: "Public support history", url: "/node/audit", icon: ClipboardCheck }} isActive={location.startsWith("/node/audit")} isCollapsed={isCollapsed} /></SidebarMenuItem></SidebarMenu></SidebarGroupContent></SidebarGroup>
+      <SidebarGroup><SidebarGroupContent><SidebarMenu>
+        {isMobile && <SidebarMenuItem><MenuItemWithTooltip item={{ title: "Contact", url: "/contact", icon: Mail }} isActive={location === "/contact"} isCollapsed={isCollapsed} /></SidebarMenuItem>}
+        <SidebarMenuItem><MenuItemWithTooltip item={{ title: "Public support history", url: "/node/audit", icon: ClipboardCheck }} isActive={location.startsWith("/node/audit")} isCollapsed={isCollapsed} /></SidebarMenuItem>
+      </SidebarMenu></SidebarGroupContent></SidebarGroup>
       <SidebarFooter className={`border-t-2 border-sidebar-border ${isCollapsed ? 'p-0.5' : 'p-4'}`}>
         {isCollapsed ? (
           <Tooltip>

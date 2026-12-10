@@ -118,7 +118,7 @@ export function JoinRequirements({
 
   const gates = query.data;
   return (
-    <section className="space-y-3 border border-border p-4" aria-label="Joining requirements">
+    <section className="min-w-0 space-y-3 border border-border p-4" aria-label="Joining requirements">
       <h3 className="font-bold">Before you join</h3>
       {query.isLoading ? (
         <p role="status">Checking entry requirements…</p>
@@ -140,14 +140,14 @@ export function JoinRequirements({
             return (
               <div
                 key={`${quiz.scope_type}-${quiz.scope_id}-${quiz.id}`}
-                className="border-t border-border pt-3 flex flex-wrap items-center justify-between gap-3"
+                className="border-t border-border pt-3 flex min-w-0 flex-wrap items-center justify-between gap-3"
               >
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
-                  <span className="font-medium">{quiz.title}</span>
+                  <span className="font-medium break-words">{quiz.title}</span>
                   <Badge variant={badge.variant}>{badge.label}</Badge>
                 </div>
                 {quiz.status === 'required' && (
-                  <Button size="sm" disabled={busy} onClick={() => start(quiz.id)}>
+                  <Button size="sm" className="h-auto max-w-full whitespace-normal text-center" disabled={busy} onClick={() => start(quiz.id)}>
                     {busy ? 'Preparing…' : quiz.completion_mode === 'completion' ? 'Start entry questionnaire' : 'Start entry quiz'}
                   </Button>
                 )}
@@ -160,7 +160,7 @@ export function JoinRequirements({
                 Start joining to read the required agreements and choose whether to consent. This creates a pending membership request; you cannot participate until all entry requirements are met. You can read and consent before answering the entry quiz or questionnaire.
               </p>
               {prepare ? (
-                <Button size="sm" disabled={busy} onClick={startJoining}>
+                <Button size="sm" className="h-auto max-w-full whitespace-normal text-center" disabled={busy} onClick={startJoining}>
                   {busy ? 'Preparing membership request…' : 'Start joining to read agreements'}
                 </Button>
               ) : (
@@ -171,10 +171,10 @@ export function JoinRequirements({
           {gates.required_agreements.map((agreement) => (
             <div
               key={agreement.id}
-              className="border-t border-border pt-3 flex flex-wrap items-center justify-between gap-3"
+              className="border-t border-border pt-3 flex min-w-0 flex-wrap items-center justify-between gap-3"
             >
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="font-medium">
+                <span className="font-medium break-words">
                   {agreement.title}
                   {agreement.version ? <span className="ml-1.5 text-xs text-muted-foreground">v{agreement.version}</span> : null}
                 </span>

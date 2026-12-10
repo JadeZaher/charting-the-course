@@ -15,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useEcosystem } from '@/contexts/EcosystemContext';
 import { useEcosystemDetail, useCreateEcosystem, useUpdateEcosystem } from '@/hooks/use-governance';
 import { useRequiredFields } from '@/hooks/use-required-fields';
+import { EcosystemAdmins } from '@/components/governance/EcosystemAdmins';
 import { useToast } from '@/hooks/use-toast';
 import { ECOSYSTEM_LAUNCH_TEMPLATES, type EcosystemLaunchTemplate } from '@/lib/ecosystem-invite';
 import { ECOSYSTEM_STATUS_OPTIONS, ECOSYSTEM_VISIBILITY_OPTIONS } from '@/lib/ecosystem-vocab';
@@ -140,6 +141,8 @@ export default function EcosystemForm() {
           </p>
         )}
       </div>
+
+      {isEdit && editId && <EcosystemAdmins ecosystemId={editId} />}
 
       {!isEdit && (
         <section

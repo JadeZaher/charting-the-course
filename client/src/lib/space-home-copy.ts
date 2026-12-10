@@ -54,9 +54,16 @@ export const spaceHomeCopy = {
     memberCount: (count: number) => `${count} members.`,
     none: 'No members are listed yet.',
     retry: 'Try again',
-    /** Public owner contact. The name comes from the payload; the role word does not. */
+    /** Public owner contact. The seat names Lead Link and Rep Link stay on the admin settings page. */
     owner: (name: string) => `${name}, owner`,
+    messageTimedOut: 'That took too long. Try again.',
+    /** A generated `Member-…` display name. Not a name, and not a substitute for one. */
+    unnamedOwner: "The owner hasn't added a display name yet",
+    /** Shown to that owner, as a link to profile settings. */
+    addDisplayName: "Add a display name so people know who they're messaging.",
     messageOwner: 'Message the owner',
+    /** Button label while the direct-message request is in flight. */
+    opening: 'Opening…',
     messageSignIn: 'Sign in to message the owner.',
     messageRefused: "You can't message the owner right now.",
     messageLimited: 'Too many messages. Wait a moment and try again.',
