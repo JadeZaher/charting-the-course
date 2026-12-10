@@ -1,6 +1,6 @@
 import { SupportAttribution } from '@/components/NodeAdminBadge';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useRoute } from 'wouter';
+import { Link, useLocation, useRoute } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,6 +19,12 @@ import {
   useUpdateProposalStatus,
   useWithdrawConsentPosition,
 } from '@/hooks/use-governance';
+import { useAcceptBridgeDraft, useDiscardBridgeDraft } from '@/hooks/use-bridge';
+import {
+  AlternativesSection,
+  RoughConsensusCallerPanel,
+  TemperaturePollCard,
+} from '@/components/governance/proposals/RoughConsensusPanels';
 import { useRequiredFields } from '@/hooks/use-required-fields';
 import { FieldError } from '@/components/FieldError';
 import { formatDate } from '@/lib/utils';
@@ -1074,6 +1080,7 @@ export default function ProposalDetail() {
             <span className="sr-only">Status:</span>
             <Badge variant={statusVariant(data.status)}>{proposalPhaseLabel(data.status)}</Badge>
             <Badge variant="outline">{data.type}</Badge>
+            {data.from_room && <Badge variant="outline" data-testid="badge-from-bridge">From Bridge</Badge>}
             {data.urgency && <Badge variant={urgencyVariant(data.urgency)}>{data.urgency}</Badge>}
             <span className="text-sm text-muted-foreground">v{data.version}</span>
           </div>
@@ -1222,8 +1229,13 @@ export default function ProposalDetail() {
       {/* ACT Process Stepper */}
       <ACTStepper currentStatus={data.status} />
 
+      {/* Quarantined Bridge room draft review banner */}
+      {data.from_room && !data.room_accepted_at && data.status === 'draft' && canManage && (
+        <QuarantinedBridgeBanner proposalId={data.id} roomRef={data.room_ref} />
+      )}
+
       {/* A draft only moves when its manager opens it; say so explicitly. */}
-      {data.status === 'draft' && canManage && (
+      {data.status === 'draft' && canManage && !(data.from_room && !data.room_accepted_at) && (
         <div className="flex items-start gap-3 border-2 border-strong-border bg-muted p-4">
           <Info className="h-5 w-5 shrink-0 text-muted-foreground mt-0.5" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">
@@ -1367,7 +1379,16 @@ export default function ProposalDetail() {
         </TabsList>
 
         <TabsContent value="overview">
-          <OverviewTab data={data} />
+          <div className="space-y-6">
+            <OverviewTab data={data} />
+            <TemperaturePollCard proposalId={id} canParticipate={canConduct} />
+            <AlternativesSection
+              proposalId={id}
+              proposalStatus={data.status}
+              canParticipate={canConduct}
+              canManage={canManage}
+            />
+          </div>
         </TabsContent>
 
         <TabsContent value="advice">
@@ -1385,18 +1406,21 @@ export default function ProposalDetail() {
         </TabsContent>
 
         <TabsContent value="consent">
-          {/* Keyed on the version only: remounting on a new position would drop keyboard focus after recording it. */}
-          <ConsentTab
-            key={data.version}
-            consentRecords={data.consent_records}
-            proposalId={id}
-            proposalStatus={data.status}
-            callerPosition={data.caller_position ?? null}
-            canParticipate={canConduct}
-            consentGate={data.gates?.consent ?? null}
-            governingTitle={data.gates?.policy_source === 'agreement' ? governingTitle : null}
-            onAutoAdvance={focusStatusRegion}
-          />
+          <div className="space-y-6">
+            {/* Keyed on the version only: remounting on a new position would drop keyboard focus after recording it. */}
+            <ConsentTab
+              key={data.version}
+              consentRecords={data.consent_records}
+              proposalId={id}
+              proposalStatus={data.status}
+              callerPosition={data.caller_position ?? null}
+              canParticipate={canConduct}
+              consentGate={data.gates?.consent ?? null}
+              governingTitle={data.gates?.policy_source === 'agreement' ? governingTitle : null}
+              onAutoAdvance={focusStatusRegion}
+            />
+            <RoughConsensusCallerPanel data={data} canParticipate={canConduct} />
+          </div>
         </TabsContent>
 
         <TabsContent value="test">
@@ -1497,6 +1521,50 @@ export default function ProposalDetail() {
             </CardContent>
           </Card>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function QuarantinedBridgeBanner({ proposalId, roomRef }: { proposalId: string; roomRef?: string | null }) {
+  const [, navigate] = useLocation();
+  const acceptDraft = useAcceptBridgeDraft();
+  const discardDraft = useDiscardBridgeDraft();
+
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-3 border-2 border-strong-border bg-muted/40 p-4"
+      data-testid="quarantined-bridge-banner"
+    >
+      <div className="space-y-0.5">
+        <p className="text-sm font-bold">Quarantined draft from Bridge{roomRef ? ` (${roomRef})` : ''}</p>
+        <p className="text-xs text-muted-foreground">
+          Review the text below, then open it for advice or discard it.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          disabled={acceptDraft.isPending || discardDraft.isPending}
+          onClick={() => acceptDraft.mutate({ proposalId, open_advice: true })}
+          data-testid="button-bridge-open-advice"
+        >
+          {acceptDraft.isPending ? 'Opening…' : 'Open for Advice'}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={acceptDraft.isPending || discardDraft.isPending}
+          onClick={async () => {
+            await discardDraft.mutateAsync(proposalId);
+            navigate('/proposals');
+          }}
+          data-testid="button-bridge-discard"
+        >
+          Discard
+        </Button>
       </div>
     </div>
   );

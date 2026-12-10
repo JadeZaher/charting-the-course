@@ -126,6 +126,8 @@ test('public node support history remains readable while held at membership cons
   const input = { isAuthenticated: true, pendingConsents: [{ ecosystem_id: 'org' }], memberships: [{ id: 'org', membership_status: 'pending_consent' }] };
   assert.equal(consentGateRedirect({ ...input, path: '/node/audit' }), null);
   assert.equal(consentGateRedirect({ ...input, path: '/node/audit/entry-1' }), null);
+  assert.equal(consentGateRedirect({ ...input, path: '/ecosystems/new' }), null);
+  assert.equal(consentGateRedirect({ ...input, path: '/login' }), null);
   assert.notEqual(consentGateRedirect({ ...input, path: '/admin' }), null);
 });
 

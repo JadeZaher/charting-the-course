@@ -1,6 +1,7 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import { JoinRequirements } from '@/components/JoinRequirements';
-import { Link, useRoute } from 'wouter';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useRoute, useSearch } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,6 +33,8 @@ import {
 } from '@/lib/api-client';
 import { apiErrorMessage } from '@/lib/api-error-message';
 import { domainCode, domainLabel } from '@/lib/domain-label';
+import { quizForJoin, type JoinGates } from '@/lib/join-gates';
+import { keys } from '@/lib/query-keys';
 import type { QuizListItem } from '@/types/api';
 
 interface DomainQuiz {
@@ -93,14 +96,28 @@ function ElementValue({ value }: { value: unknown }) {
 export default function DomainDetail() {
   const [, params] = useRoute('/domains/:id');
   const id = params?.id ?? '';
+  const search = useSearch();
+  const queryClient = useQueryClient();
+  const returnedFromQuiz = new URLSearchParams(search || window.location.search).get('joinedQuiz') === '1';
   const { data, isLoading, error } = useDomain(id);
   const { permissions } = useRoleAccess();
   const { toast } = useToast();
   const joinMutation = useJoinDomainParticipation(id);
+  const [joinGates, setJoinGates] = useState<JoinGates | undefined>(undefined);
   // Participation is server state (caller_is_participant); after joining, the Join
   // button unmounts, so move focus to the status text that replaces it.
   const participationStatusRef = useRef<HTMLParagraphElement>(null);
   const focusParticipationOnUpdate = useRef(false);
+
+  useEffect(() => {
+    setJoinGates(undefined);
+  }, [id]);
+
+  useEffect(() => {
+    if (returnedFromQuiz && id) {
+      void queryClient.invalidateQueries({ queryKey: keys.joinGates.target('domain', id) });
+    }
+  }, [returnedFromQuiz, id, queryClient]);
 
   useEffect(() => {
     if (data?.caller_is_participant && focusParticipationOnUpdate.current) {
@@ -150,13 +167,18 @@ export default function DomainDetail() {
       toast({ title: 'Quiz assigned' });
       setAssignQuizId(''); setAssignAsEntry(false);
       await loadQuizzes();
+      void queryClient.invalidateQueries({ queryKey: keys.joinGates.all });
+      void queryClient.invalidateQueries({ queryKey: keys.nextSteps.all });
     } catch (err) { toast({ title: 'Quiz not assigned', description: apiErrorMessage(err), variant: 'destructive' }); }
     finally { setAssigning(false); }
   };
   const handleUnassignQuiz = async (quizId: string) => {
     try {
       await unassignQuizFromDomain(id, quizId);
-      toast({ title: 'Quiz unassigned' }); await loadQuizzes();
+      toast({ title: 'Quiz unassigned' });
+      await loadQuizzes();
+      void queryClient.invalidateQueries({ queryKey: keys.joinGates.all });
+      void queryClient.invalidateQueries({ queryKey: keys.nextSteps.all });
     } catch (err) { toast({ title: 'Quiz not unassigned', description: apiErrorMessage(err), variant: 'destructive' }); }
   };
 
@@ -174,6 +196,7 @@ export default function DomainDetail() {
 
   const assignedIds = new Set(domainQuizzes.map(q => q.id));
   const unassignedQuizzes = allQuizzes.filter(q => !assignedIds.has(q.id));
+  const firstRequiredQuiz = joinGates?.required_quizzes.find((quiz) => quiz.status === 'required');
 
   return (
     <div className="space-y-6">
@@ -206,6 +229,22 @@ export default function DomainDetail() {
               >
                 <Check className="h-4 w-4" aria-hidden="true" />You participate in this domain
               </p>
+            ) : joinGates && !joinGates.eligible ? (
+              firstRequiredQuiz ? (
+                <Button asChild size="sm">
+                  <Link href={quizForJoin(firstRequiredQuiz.id, `/domains/${id}`, data.ecosystem_id)}>
+                    Start entry quiz to join
+                  </Link>
+                </Button>
+              ) : joinGates.required_agreements.length > 0 ? (
+                <Button asChild size="sm">
+                  <Link href={`/agreements/${joinGates.required_agreements[0].id}`}>
+                    Read agreement to join
+                  </Link>
+                </Button>
+              ) : (
+                <Badge variant="destructive">Entry quiz needs steward repair</Badge>
+              )
             ) : (
               <Button variant="default" size="sm" disabled={joinMutation.isPending} onClick={handleJoin}>
                 {joinMutation.isPending ? 'Joining...' : data.caller_is_steward ? 'Join as a participant' : 'Join this domain'}
@@ -219,7 +258,20 @@ export default function DomainDetail() {
           </div>
         </div>
       </div>
-      {!data.caller_is_participant && <JoinRequirements type="domain" id={id} returnTo={`/domains/${id}`} />}
+      {returnedFromQuiz && !data.caller_is_participant && joinGates?.eligible && (
+        <div role="status" className="border-2 border-strong-border bg-card p-3 text-sm font-medium">
+          Entry requirements complete — click {data.caller_is_steward ? 'Join as a participant' : 'Join this domain'}
+        </div>
+      )}
+      {!data.caller_is_participant && (
+        <JoinRequirements
+          type="domain"
+          id={id}
+          ecosystemId={data.ecosystem_id}
+          returnTo={`/domains/${id}`}
+          onStatusChange={setJoinGates}
+        />
+      )}
       {joinMutation.error && (
         <div className="rounded-none border-2 border-destructive bg-destructive/10 p-3 text-sm text-destructive" role="alert">
           {apiErrorMessage(joinMutation.error)}
@@ -325,7 +377,7 @@ export default function DomainDetail() {
                         <Button asChild variant="ghost" size="sm"><Link href={`/quiz/take/${q.id}`}>Take</Link></Button>
                         <Button asChild variant="ghost" size="sm"><Link href={`/quiz/results/${q.id}`} aria-label={`View results for ${q.title}`}><Eye className="h-4 w-4" aria-hidden="true" /></Link></Button>
                         {permissions.canAssignQuizzes && (
-                          <Button variant="ghost" size="sm" onClick={() => handleUnassignQuiz(q.id)} title="Unassign"><Link2Off className="h-4 w-4" /></Button>
+                          <Button variant="ghost" size="sm" onClick={() => handleUnassignQuiz(q.id)} aria-label={`Unassign ${q.title}`} title="Unassign"><Link2Off className="h-4 w-4" aria-hidden="true" /></Button>
                         )}
                       </div>
                     </TableCell>
@@ -348,7 +400,7 @@ export default function DomainDetail() {
                   </SelectContent>
                 </Select>
               </div>
-              <label className="flex items-center gap-1.5 text-sm whitespace-nowrap cursor-pointer">
+              <label className="flex min-h-11 items-center gap-1.5 text-sm whitespace-nowrap cursor-pointer">
                 <input type="checkbox" checked={assignAsEntry} onChange={e => setAssignAsEntry(e.target.checked)} className="h-4 w-4 rounded-[2px] border-2 border-control-border" />Entry quiz
               </label>
               <Button size="sm" onClick={handleAssignQuiz} disabled={assigning || !assignQuizId}>{assigning ? 'Assigning...' : 'Assign'}</Button>

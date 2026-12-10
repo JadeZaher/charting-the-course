@@ -105,12 +105,12 @@ export default function EcosystemList() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">Ecosystems</h1>
         <Button asChild>
-          <Link href="/ecosystems/new">
-            <Plus className="h-4 w-4 mr-2" />
-            New Ecosystem
+          <Link href="/ecosystems/new" data-testid="new-ecosystem-button">
+            <Plus className="h-4 w-4 mr-2" aria-hidden="true" />
+            Create ecosystem
           </Link>
         </Button>
       </div>
@@ -154,7 +154,26 @@ export default function EcosystemList() {
           ) : (
             <>
               <CollectionGrid aria-label="Your ecosystems">
-                {data?.items.length === 0 ? <div className="col-span-full border-2 border-dashed border-strong-border p-8 text-center text-muted-foreground">No ecosystems found</div> : data?.items.map((e) => (
+                {data?.items.length === 0 ? (
+                  <div className="col-span-full space-y-4 border-2 border-dashed border-strong-border bg-card p-8 text-center">
+                    <div className="space-y-1">
+                      <p className="font-bold">
+                        {search || status !== 'all' ? 'No ecosystems match your filters' : 'No ecosystems yet'}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {search || status !== 'all'
+                          ? 'Adjust your filters or start a new ecosystem.'
+                          : 'Start an ecosystem to set up shared agreements, proposals, and invite links.'}
+                      </p>
+                    </div>
+                    <Button asChild>
+                      <Link href="/ecosystems/new" data-testid="empty-create-ecosystem">
+                        <Plus className="h-4 w-4 mr-2" aria-hidden="true" />
+                        Create your first ecosystem
+                      </Link>
+                    </Button>
+                  </div>
+                ) : data?.items.map((e) => (
                   <CollectionCard key={e.id} asChild>
                     <Link href={`/ecosystems/${e.id}`} aria-label={`View ecosystem: ${e.name}`}>
                       <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Ecosystem</p><h2 className="mt-1 text-lg font-semibold">{e.name}</h2></div><div className="flex flex-wrap justify-end gap-1"><Badge variant={statusVariant(e.status)}>{e.status}</Badge>{standingLabel(e.id) && <Badge variant="outline">{standingLabel(e.id)}</Badge>}</div></div>

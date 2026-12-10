@@ -1,15 +1,21 @@
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle, XCircle, Download, ArrowLeft, Clock, Calendar, User } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keys } from '@/lib/query-keys';
 import { useRoute, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { fetchOwnQuizResult } from "@/lib/api-client";
 import { quizAnswerText, type QuizChoice } from '@/lib/quiz-answer';
-import { joinReturnPath } from '@/lib/join-gates';
+import {
+  joinReturnPath,
+  joinTargetEcosystemId,
+  quizForJoin,
+  quizResultsContinuePath,
+} from '@/lib/join-gates';
 
 interface ExtractedQuestion {
   name: string;
@@ -23,9 +29,12 @@ interface ExtractedQuestion {
 export default function QuizResults() {
   const [, params] = useRoute("/quiz/results/:id");
   const [, setLocation] = useLocation();
-  const { user } = useAuth();
+  const { user, refreshSession } = useAuth();
+  const queryClient = useQueryClient();
+  const [continuing, setContinuing] = useState(false);
   const resultId = params?.id;
   const returnTo = joinReturnPath(window.location.search);
+  const targetEcosystemId = joinTargetEcosystemId(window.location.search);
 
   const { data: result, isLoading, error } = useQuery({
     queryKey: keys.quizzes.ownResult(user?.id, resultId),
@@ -123,10 +132,47 @@ export default function QuizResults() {
   const surveyResults = result.survey_results as Record<string, any>;
 
   const formatAnswer = (answer: unknown, question: ExtractedQuestion): string => quizAnswerText(answer,question.choices);
+  const hasJoinReturn = returnTo !== '/my-quiz-history';
+  const passedOrCompletion = result.is_passed !== false;
+  const isJoinGateReturn =
+    /^\/(?:domains|ethos|ecosystems)\//.test(returnTo) || returnTo === '/welcome/consent';
+  const continueLabel = result.is_passed === false
+    ? 'Return to requirements'
+    : 'Continue where I started';
+  const continuePath =
+    hasJoinReturn && isJoinGateReturn ? quizResultsContinuePath(returnTo, passedOrCompletion) : returnTo;
+
+  const handleContinue = async () => {
+    setContinuing(true);
+    try {
+      if (hasJoinReturn && passedOrCompletion) {
+        await Promise.allSettled([
+          refreshSession(),
+          queryClient.invalidateQueries({ queryKey: keys.joinGates.all }),
+          queryClient.invalidateQueries({ queryKey: keys.nextSteps.all }),
+        ]);
+      }
+      setLocation(continuePath);
+    } finally {
+      setContinuing(false);
+    }
+  };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <section className="space-y-3 border border-border p-4"><p>{isGradedQuiz ? 'Your result is graded and saved by the server.' : 'Your responses are saved by the server. This questionnaire records completion; your preferences are not marked right or wrong.'} Returning does not join a group automatically; its requirements are checked again.</p><Button onClick={() => setLocation(returnTo)}>{result.is_passed === false ? 'Return to requirements' : 'Continue where I started'}</Button>{result.is_passed === false && <Button variant="outline" onClick={() => setLocation(`/quiz/take/${result.quiz_id}?returnTo=${encodeURIComponent(returnTo)}`)}>Try this quiz again</Button>}</section>
+      <section className="space-y-3 border border-border p-4">
+        <p>{isGradedQuiz ? 'Your result is graded and saved by the server.' : 'Your responses are saved by the server. This questionnaire records completion; your preferences are not marked right or wrong.'} Returning does not join a group automatically; its requirements are checked again.</p>
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={handleContinue} disabled={continuing}>
+            {continuing ? 'Continuing...' : continueLabel}
+          </Button>
+          {result.is_passed === false && (
+            <Button variant="outline" onClick={() => setLocation(quizForJoin(result.quiz_id, returnTo, targetEcosystemId))}>
+              Try this quiz again
+            </Button>
+          )}
+        </div>
+      </section>
       <div className="flex items-center gap-4">
         <Button
           variant="ghost"
@@ -368,16 +414,16 @@ export default function QuizResults() {
         <Button
           variant="outline"
           disabled={result.attempt_policy?.can_submit === false}
-          onClick={() => setLocation(`/quiz/take/${quiz.id}?returnTo=${encodeURIComponent(returnTo)}`)}
+          onClick={() => setLocation(quizForJoin(quiz.id, returnTo, targetEcosystemId))}
           data-testid="button-retake"
         >
           {result.attempt_policy?.result_is_current === false ? 'Take current version' : isGradedQuiz ? "Retake Quiz" : "Take Again"}
         </Button>
         <Button
-          onClick={() => setLocation("/onboarding")}
+          onClick={() => setLocation("/dashboard")}
           data-testid="button-browse-quizzes"
         >
-          Start Onboarding
+          Back to Dashboard
         </Button>
       </div>
       {result.attempt_policy?.can_submit === false && <p className="text-center text-sm text-muted-foreground">This version allows one verified attempt. Ask a steward for help; a changed version permits a new attempt.</p>}

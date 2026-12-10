@@ -3,6 +3,8 @@ import Profile from "@/pages/Profile";
 import MyQuizHistory from "@/pages/MyQuizHistory";
 import { Link } from 'wouter';
 import AgentAccess from "@/pages/settings/AgentAccess";
+import AzoaSettings from "@/pages/settings/AzoaSettings";
+import BridgeRooms from "@/pages/settings/BridgeRooms";
 import MyDecisions from "@/pages/settings/MyDecisions";
 
 // Member-owned surface outside the Explore/Ecosystem modes.
@@ -26,11 +28,15 @@ export default function MePage() {
           <TabsTrigger value="my-decisions">My decisions</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
           <TabsTrigger value="agent-access">Agent access</TabsTrigger>
+          <TabsTrigger value="bridge-rooms">Bridge Rooms</TabsTrigger>
           <TabsTrigger value="quiz-history">Quiz history</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile" forceMount>
-          <Profile />
+          <div className="space-y-8">
+            <Profile />
+            <AzoaSettings />
+          </div>
         </TabsContent>
         <TabsContent value="my-decisions" forceMount>
           <MyDecisions />
@@ -40,6 +46,9 @@ export default function MePage() {
         </TabsContent>
         <TabsContent value="agent-access" forceMount>
           <AgentAccess />
+        </TabsContent>
+        <TabsContent value="bridge-rooms" forceMount>
+          <BridgeRooms />
         </TabsContent>
         <TabsContent value="quiz-history" forceMount>
           <MyQuizHistory />

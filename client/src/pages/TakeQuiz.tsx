@@ -1,71 +1,147 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRoute, useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuiz, useSubmitQuizResult } from "@/hooks/use-courses";
-import { cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api-error-message";
-import { quizElements,quizAnswerErrors } from '@/lib/quiz-answer';
+import {
+  countAnsweredRequired,
+  extractQuizMeta,
+  hasQuizAnswer,
+  quizAnswerErrors,
+  quizElements,
+} from '@/lib/quiz-answer';
 import { QuizAnswerField } from '@/components/QuizAnswerField';
-import { joinReturnPath } from '@/lib/join-gates';
+import { joinReturnPath, joinTargetEcosystemId } from '@/lib/join-gates';
+
+interface QuizSubmitResponse {
+  id?: string;
+  result?: { id?: string };
+  grading?: {
+    is_passed?: boolean | null;
+    score?: number;
+    result_metadata?: {
+      correctCount?: number;
+      gradableQuestions?: number;
+    };
+  };
+  tiles_created?: number;
+}
 
 export default function TakeQuiz() {
   const [, params] = useRoute("/quiz/take/:id");
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { member, refreshSession } = useAuth();
+  const { user, member, refreshSession } = useAuth();
   const returnTo = joinReturnPath(window.location.search);
-  const [answers, setAnswers] = useState<Record<string, any>>({});
+  const queryEcosystemId = joinTargetEcosystemId(window.location.search);
+  const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  const [restoredDraft, setRestoredDraft] = useState(false);
   const [startTime] = useState(Date.now());
   const [submitting, setSubmitting] = useState(false);
-  const [validation,setValidation]=useState('');
+  const [validation, setValidation] = useState('');
 
   const quizId = params?.id;
   const { data: quizData, isLoading, error } = useQuiz(quizId || "");
   const submitResultMutation = useSubmitQuizResult(quizId || "");
 
-  const quiz = quizData
-    ? {
-        id: (quizData as any).id,
-        title: (quizData as any).title,
-        description: (quizData as any).description ?? null,
-        survey_json: (quizData as any).survey_json ?? (quizData as any).config ?? null,
-        time_limit: (quizData as any).time_limit ?? null,
-        passing_score: (quizData as any).passing_score ?? null,
-      }
-    : null;
-
+  const quiz = quizData ? extractQuizMeta(quizData) : null;
+  const targetEcosystemId = queryEcosystemId ?? quiz?.ecosystem_id ?? undefined;
   const elements = quizData ? quizElements(quizData) : [];
+  const requiredProgress = countAnsweredRequired(elements, answers);
+  const draftKey = quizId ? `neos:quiz-draft:${user?.id ?? member?.id ?? 'anon'}:${quizId}` : '';
+  const previousQuizIdRef = useRef<string | undefined>(quizId);
 
-  function setAnswer(name: string, value: any) {
-    setAnswers((prev) => ({ ...prev, [name]: value }));
+  useEffect(() => {
+    const quizChanged = previousQuizIdRef.current !== quizId;
+    previousQuizIdRef.current = quizId;
+    if (!draftKey) {
+      if (quizChanged) setAnswers({});
+      setRestoredDraft(false);
+      return;
+    }
+    try {
+      const raw = window.sessionStorage.getItem(draftKey);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && hasQuizAnswer(parsed as Record<string, unknown>)) {
+          setAnswers(parsed as Record<string, unknown>);
+          setRestoredDraft(true);
+          return;
+        }
+      }
+    } catch {
+      // Storage may be unavailable in restricted browser contexts.
+    }
+    if (quizChanged) setAnswers({});
+    setRestoredDraft(false);
+  }, [draftKey, quizId]);
+
+  function setAnswer(name: string, value: unknown) {
+    setAnswers((prev) => {
+      const next = { ...prev, [name]: value };
+      if (draftKey) {
+        try {
+          window.sessionStorage.setItem(draftKey, JSON.stringify(next));
+        } catch {
+          // Storage may be unavailable or full.
+        }
+      }
+      return next;
+    });
+  }
+
+  function clearAnswers() {
+    setAnswers({});
+    setValidation('');
+    setRestoredDraft(false);
+    if (draftKey) {
+      try {
+        window.sessionStorage.removeItem(draftKey);
+      } catch {
+        // Storage may be unavailable.
+      }
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!member?.id || !quizId || !quiz) return;
+    if ((!member?.id && !user?.id) || !quizId || !quiz) return;
 
-    const errors=quizAnswerErrors(elements,answers);
-    if(errors.length){setValidation(errors.join(' '));return;}
+    const errors = quizAnswerErrors(elements, answers);
+    if (errors.length) {
+      setValidation(errors.join(' '));
+      return;
+    }
     setValidation('');
     setSubmitting(true);
     try {
       const timeSpent = Math.floor((Date.now() - startTime) / 1000);
-      const response = await submitResultMutation.mutateAsync({
+      const payload: Record<string, unknown> = {
         survey_results: answers,
         time_spent: timeSpent || undefined,
-      });
+      };
+      if (queryEcosystemId || (targetEcosystemId && !quiz.ecosystem_id)) {
+        payload.target_ecosystem_id = targetEcosystemId;
+      }
+      const response = await submitResultMutation.mutateAsync(payload);
 
-      const result = (response as any).result ?? response;
-      const grading = (response as any).grading;
-      const tilesCreated = (response as any).tiles_created || 0;
+      if (draftKey) {
+        try {
+          window.sessionStorage.removeItem(draftKey);
+        } catch {
+          // Storage may be unavailable.
+        }
+      }
+      setRestoredDraft(false);
+
+      const submitPayload = response as unknown as QuizSubmitResponse;
+      const result = submitPayload.result ?? submitPayload;
+      const grading = submitPayload.grading;
+      const tilesCreated = submitPayload.tiles_created || 0;
       const resultId = result?.id;
 
       let title = "Quiz Submitted!";
@@ -94,7 +170,11 @@ export default function TakeQuiz() {
 
       toast({ title, description, variant });
       await refreshSession();
-      setLocation(`${resultId ? `/quiz/results/${resultId}` : `/quiz/results/${quizId}`}?returnTo=${encodeURIComponent(returnTo)}`);
+      const resultsParams = new URLSearchParams({ returnTo });
+      if (targetEcosystemId) {
+        resultsParams.set('ecosystem', targetEcosystemId);
+      }
+      setLocation(`${resultId ? `/quiz/results/${resultId}` : `/quiz/results/${quizId}`}?${resultsParams.toString()}`);
     } catch {
       // useSubmitQuizResult already toasted the failure; stay on the quiz so answers are kept.
     } finally {
@@ -114,7 +194,7 @@ export default function TakeQuiz() {
     );
   }
 
-  if (error || !quiz) {
+  if (error || !quiz || !quiz.id) {
     return (
       <div className="max-w-4xl mx-auto">
         <Card>
@@ -154,7 +234,19 @@ export default function TakeQuiz() {
         </div>
       </div>
 
-      {validation&&<p role="alert" className="text-destructive">{validation}</p>}
+      {restoredDraft && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 border border-border bg-card px-4 py-3 text-sm"
+        >
+          <span>Draft answers restored from this browser session.</span>
+          <Button type="button" variant="outline" size="sm" onClick={clearAnswers}>
+            Clear answers
+          </Button>
+        </div>
+      )}
+
+      {validation && <p role="alert" className="text-sm text-destructive">{validation}</p>}
       <form onSubmit={handleSubmit}>
         <div className="space-y-4">
           {elements.map((el, idx) => (
@@ -169,10 +261,15 @@ export default function TakeQuiz() {
           ))}
         </div>
 
-        <div className="mt-6 flex justify-end">
-          <Button type="submit" size="lg" disabled={submitting || elements.length===0}>
-            {submitting ? "Submitting..." : "Submit Quiz"}
-          </Button>
+        <div className="mt-6 space-y-3 border-t border-border pt-4">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            Answered {requiredProgress.answered} of {requiredProgress.total} required questions
+          </p>
+          <div className="flex justify-end">
+            <Button type="submit" size="lg" disabled={submitting || elements.length === 0}>
+              {submitting ? "Submitting..." : "Submit Quiz"}
+            </Button>
+          </div>
         </div>
       </form>
     </div>

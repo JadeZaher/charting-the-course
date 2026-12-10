@@ -1407,7 +1407,14 @@ export interface ActAdviceGateDetail {
 /** Extra fields of gates.consent: where the quorum came from and the decision mode. */
 export interface ActConsentGateDetail {
   quorum_source?: 'proposal' | 'agreement' | 'default' | 'all_members' | null;
-  mode?: 'consent' | 'consensus' | null;
+  mode?: 'consent' | 'consensus' | 'rough_consensus' | null;
+  unaddressed_objections?: number;
+  addressed_objections?: number;
+  open_appeals?: number;
+  appeal_hold?: boolean;
+  rough_consensus_called_at?: string | null;
+  rough_consensus_confirm_ends_at?: string | null;
+  rough_consensus_window_ended?: boolean;
 }
 
 export interface RoleGrant {
@@ -1867,4 +1874,137 @@ export interface NewcomerItem {
 export interface NewcomersResponse {
   items: NewcomerItem[];
   total: number;
+}
+
+// --- Waves 1-4: Bridge Rooms, Yes/Let's Talk Consent, Rough Consensus, AZOA, Charters ---
+
+export interface OAuthProvider {
+  pkce?: boolean;
+  supports_link?: boolean;
+  ticket?: boolean;
+}
+
+export interface AgreementListItem {
+  plain_summary?: string | null;
+}
+
+export interface AgreementDetail {
+  plain_summary?: string | null;
+}
+
+export interface ProposalDetail {
+  from_room?: boolean;
+  room_ref?: string | null;
+  room_thread_id?: string | null;
+  room_about?: string | null;
+  room_accepted_at?: string | null;
+  rough_consensus_called_at?: string | null;
+  rough_consensus_caller_id?: string | null;
+  rough_consensus_rationale?: string | null;
+  rough_consensus_confirm_ends_at?: string | null;
+}
+
+export interface BridgeDraftItem {
+  id: string;
+  proposal_id: string;
+  ecosystem_id: string;
+  title: string;
+  type: string;
+  decision_type: string | null;
+  status: string;
+  proposed_change: string | null;
+  rationale: string | null;
+  affected_domain: string | null;
+  from_room: boolean;
+  room_ref: string | null;
+  room_thread_id: string | null;
+  room_about: string | null;
+  room_accepted_at: string | null;
+  created_at: string;
+}
+
+export interface BridgeMemberLink {
+  id: string;
+  ecosystem_id: string;
+  member_id: string;
+  room_actor_ref: string;
+  allow_room_drafts: boolean;
+  allow_room_drafts_at: string | null;
+  bridge_room_id: string | null;
+  revoked_at: string | null;
+}
+
+export interface BridgePendingPost {
+  id: string;
+  ecosystem_id: string;
+  room_id: string;
+  thread_id: string | null;
+  title: string;
+  action_kind: string;
+  payload: Record<string, unknown>;
+  draft_sha256: string;
+  status: string;
+  expires_at: string;
+  approved_at: string | null;
+  executed_at: string | null;
+  bridge_response_ref: string | null;
+}
+
+export interface WalkthroughConsentRecord {
+  id: string;
+  agreement_id: string;
+  member_id: string;
+  agreement_version: string;
+  consent_stance: 'yes' | 'lets_talk';
+  talk_note: string | null;
+  talk_resolved_at: string | null;
+  attested_at: string | null;
+  withdrawn_at: string | null;
+}
+
+export interface WalkthroughAgreementItem {
+  id: string;
+  agreement_id: string;
+  title: string;
+  version: string;
+  version_fingerprint: string | null;
+  plain_summary: string | null;
+  text: string | null;
+  consent: WalkthroughConsentRecord | null;
+}
+
+export type TemperatureSignal = 'strong_support' | 'can_live_with' | 'concern';
+
+export interface TemperaturePollEntry {
+  id: string;
+  member_id: string;
+  member_name: string;
+  signal: TemperatureSignal;
+  note: string | null;
+  updated_at: string;
+}
+
+export interface TemperaturePollResponse {
+  informational_only: boolean;
+  notice: string;
+  counts: Record<TemperatureSignal, number>;
+  total: number;
+  entries: TemperaturePollEntry[];
+}
+
+export type AccommodationStatus = 'accommodated' | 'weighed_tradeoff_documented' | 'out_of_charter_scope';
+
+export type AlternativeStatus = 'open' | 'integrated' | 'selected' | 'declined';
+
+export interface ProposalAlternativeItem {
+  id: string;
+  ecosystem_id: string;
+  proposal_id: string;
+  author_member_id: string;
+  author_name: string;
+  title: string;
+  proposed_change: string;
+  rationale: string;
+  status: AlternativeStatus;
+  created_at: string;
 }

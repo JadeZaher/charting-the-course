@@ -39,11 +39,21 @@ export default function AgreementForm() {
 
   const [, navigate] = useLocation();
   const { toast } = useToast();
-  const { selected: selectedEcosystem } = useEcosystem();
+  const { selected: selectedEcosystem, ecosystems: myEcosystems, selectEcosystem } = useEcosystem();
+  const requestedEcoId = !isEdit && typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('ecosystem') ?? ''
+    : '';
+  const effectiveSelectedEcosystem =
+    (requestedEcoId && myEcosystems.find((e) => e.id === requestedEcoId)) || selectedEcosystem;
+  useEffect(() => {
+    if (requestedEcoId && myEcosystems.some((e) => e.id === requestedEcoId) && selectedEcosystem?.id !== requestedEcoId) {
+      selectEcosystem(requestedEcoId);
+    }
+  }, [requestedEcoId, myEcosystems, selectedEcosystem?.id, selectEcosystem]);
   const { data: existing, isLoading: loadingExisting } = useAgreement(editId ?? '');
   const createMutation = useCreateAgreement();
   const updateMutation = useUpdateAgreement(editId ?? '');
-  const agreementEcosystemId = isEdit ? existing?.ecosystem_id ?? '' : selectedEcosystem?.id ?? '';
+  const agreementEcosystemId = isEdit ? existing?.ecosystem_id ?? '' : effectiveSelectedEcosystem?.id ?? '';
   const { data: domainsData } = useDomains(
     agreementEcosystemId ? { ecosystem_id: agreementEcosystemId, per_page: '100' } : { per_page: '100' },
   );
@@ -133,8 +143,8 @@ export default function AgreementForm() {
       },
     };
 
-    if (!isEdit && selectedEcosystem) {
-      payload.ecosystem_id = selectedEcosystem.id;
+    if (!isEdit && effectiveSelectedEcosystem) {
+      payload.ecosystem_id = effectiveSelectedEcosystem.id;
     }
 
     try {

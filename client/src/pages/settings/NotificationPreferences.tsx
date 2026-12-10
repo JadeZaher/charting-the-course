@@ -39,7 +39,15 @@ function NotificationSettingsContent() {
   const preference = preferences.data;
   const capability = capabilities.data;
   return <div className="space-y-8">
-    <header className="space-y-3 border-b border-border pb-5"><h1 className="text-3xl font-black">Your notification choices</h1><p className="max-w-prose text-muted-foreground">Follow the communities and conversations that matter to you. Choose where updates arrive and how often.</p><Link href="/updates" className="inline-flex min-h-11 items-center text-link underline">Open your updates</Link></header>
+    <header className="space-y-3 border-b border-border pb-5">
+      <h1 className="text-3xl font-black">Your notification choices</h1>
+      <p className="max-w-prose text-muted-foreground">Follow the communities and conversations that matter to you. Choose where updates arrive and how often.</p>
+      <div className="flex flex-wrap gap-x-6 gap-y-1">
+        <Link href="/updates" className="inline-flex min-h-11 items-center text-link underline">Open your updates</Link>
+        <Link href="/settings/automations" className="inline-flex min-h-11 items-center text-link underline">Automation rules</Link>
+        <Link href="/calendar" className="inline-flex min-h-11 items-center text-link underline">Governance calendar</Link>
+      </div>
+    </header>
     <QueryFeedback pending={preferences.isPending || capabilities.isPending} error={preferences.error || capabilities.error} retry={() => { void preferences.refetch(); void capabilities.refetch(); }} />
     {preference && capability && !preferences.isError && !capabilities.isError && <>
       <section aria-labelledby="delivery-channels-title" className="space-y-5">

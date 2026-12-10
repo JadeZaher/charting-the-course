@@ -44,6 +44,7 @@ import {
   MessageSquare,
   Mail,
   Bell,
+  Calendar,
   Package,
   Flag, // FX-Exchange: Moderation
 } from "lucide-react";
@@ -91,6 +92,8 @@ const governanceGroups: { label: string; defaultOpen: boolean; items: Governance
       { title: "Agreements", url: "/agreements", icon: FileText },
       { title: "Proposals", url: "/proposals", icon: Vote },
       { title: "Decisions", url: "/decisions", icon: Scale },
+      { title: "Charters", url: "/charters", icon: ClipboardCheck },
+      { title: "Calendar", url: "/calendar", icon: Calendar },
     ],
   },
   {

@@ -10,9 +10,14 @@ import { AITextarea } from '@/components/ui/ai-textarea';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { LoadingState } from '@/components/governance/shared/LoadingState';
+import { FieldError } from '@/components/FieldError';
+import { useAuth } from '@/contexts/AuthContext';
+import { useEcosystem } from '@/contexts/EcosystemContext';
 import { useEcosystemDetail, useCreateEcosystem, useUpdateEcosystem } from '@/hooks/use-governance';
+import { useRequiredFields } from '@/hooks/use-required-fields';
 import { EcosystemAdmins } from '@/components/governance/EcosystemAdmins';
 import { useToast } from '@/hooks/use-toast';
+import { ECOSYSTEM_LAUNCH_TEMPLATES, type EcosystemLaunchTemplate } from '@/lib/ecosystem-invite';
 import { ECOSYSTEM_STATUS_OPTIONS, ECOSYSTEM_VISIBILITY_OPTIONS } from '@/lib/ecosystem-vocab';
 import { ArrowLeft } from 'lucide-react';
 import { apiErrorMessage } from '@/lib/api-error-message';
@@ -24,6 +29,8 @@ export default function EcosystemForm() {
 
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const { refreshSession } = useAuth();
+  const { selectEcosystem } = useEcosystem();
   const { data: existing, isLoading: loadingExisting } = useEcosystemDetail(editId ?? '');
   const createMutation = useCreateEcosystem();
   const updateMutation = useUpdateEcosystem(editId ?? '');
@@ -38,9 +45,18 @@ export default function EcosystemForm() {
   const [tags, setTags] = useState('');
   const [governanceSummary, setGovernanceSummary] = useState('');
   const [contactEmail, setContactEmail] = useState('');
-  const [uafAgreement,setUafAgreement]=useState('');
-  const agreements=useQuery({queryKey:[...keys.ecosystems.detail(editId),'uaf-options'],queryFn:()=>apiFetch<{items:Array<{id:string;title:string;type:string;version?:string}>}>(`/api/v1/agreements?ecosystem_id=${editId}&status=active&per_page=100`),enabled:!!editId});
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [uafAgreement, setUafAgreement] = useState('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const fields = useRequiredFields({ name: 'Name is required' });
+
+  const agreements = useQuery({
+    queryKey: [...keys.ecosystems.detail(editId), 'uaf-options'],
+    queryFn: () =>
+      apiFetch<{ items: Array<{ id: string; title: string; type: string; version?: string }> }>(
+        `/api/v1/agreements?ecosystem_id=${editId}&status=active&per_page=100`,
+      ),
+    enabled: !!editId,
+  });
 
   useEffect(() => {
     if (existing && isEdit) {
@@ -54,25 +70,25 @@ export default function EcosystemForm() {
       setTags(existing.tags?.join(', ') || '');
       setGovernanceSummary(existing.governance_summary || '');
       setContactEmail(existing.contact_email || '');
-      setUafAgreement((existing as unknown as {uaf_agreement_id?:string}).uaf_agreement_id||'');
+      setUafAgreement((existing as unknown as { uaf_agreement_id?: string }).uaf_agreement_id || '');
     }
   }, [existing, isEdit]);
 
   if (isEdit && loadingExisting) return <LoadingState message="Loading ecosystem..." />;
 
-  const validate = () => {
-    const errs: Record<string, string> = {};
-    if (!name.trim()) errs.name = 'Name is required';
-    setErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
   const parseCommaSeparated = (value: string): string[] =>
-    value.split(',').map(s => s.trim()).filter(Boolean);
+    value.split(',').map((s) => s.trim()).filter(Boolean);
+
+  const applyTemplate = (template: EcosystemLaunchTemplate) => {
+    setSelectedTemplateId(template.id);
+    setTags(template.tags);
+    setGovernanceSummary(template.governanceSummary);
+    setVisibility(template.defaultVisibility);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!fields.validate({ name })) return;
 
     const payload: Record<string, any> = {
       name: name.trim(),
@@ -80,23 +96,25 @@ export default function EcosystemForm() {
       location: ecoLocation || null,
       website: website || null,
       founded_date: foundedDate || null,
-      status,
       visibility,
       tags: parseCommaSeparated(tags),
       governance_summary: governanceSummary || null,
       contact_email: contactEmail || null,
-      ...(isEdit?{uaf_agreement_id:uafAgreement||null}:{}),
+      ...(isEdit ? { status, uaf_agreement_id: uafAgreement || null } : {}),
     };
 
     try {
-      let result;
       if (isEdit) {
-        result = await updateMutation.mutateAsync(payload);
+        const result = await updateMutation.mutateAsync(payload);
+        toast({ title: 'Ecosystem updated', description: 'Ecosystem has been saved successfully.' });
+        navigate(`/ecosystems/${result.id}`);
       } else {
-        result = await createMutation.mutateAsync(payload);
+        const result = await createMutation.mutateAsync(payload);
+        await refreshSession();
+        selectEcosystem(result.id);
+        toast({ title: 'Ecosystem created', description: 'Your ecosystem is live. Share your invite link to bring members in.' });
+        navigate(`/ecosystems/${result.id}?created=1`);
       }
-      toast({ title: isEdit ? 'Ecosystem updated' : 'Ecosystem created', description: 'Ecosystem has been saved successfully.' });
-      navigate(`/ecosystems/${result.id}`);
     } catch {
       // Error handled by mutation state
     }
@@ -104,40 +122,116 @@ export default function EcosystemForm() {
 
   const isPending = createMutation.isPending || updateMutation.isPending;
   const mutationError = createMutation.error || updateMutation.error;
+  const uafAgreements = agreements.data?.items.filter((agreement) => agreement.type === 'uaf') ?? [];
 
   return (
     <div className="space-y-6 max-w-2xl">
       <Button asChild variant="ghost" size="sm">
         <Link href={isEdit ? `/ecosystems/${editId}` : '/ecosystems'}>
-          <ArrowLeft className="h-4 w-4 mr-1" />
+          <ArrowLeft className="h-4 w-4 mr-1" aria-hidden="true" />
           {isEdit ? 'Back to Ecosystem' : 'Back to Ecosystems'}
         </Link>
       </Button>
 
-      <h1 className="text-3xl font-bold">{isEdit ? 'Edit Ecosystem' : 'New Ecosystem'}</h1>
+      <div className="space-y-1">
+        <h1 className="text-3xl font-bold">{isEdit ? 'Edit Ecosystem' : 'Create your ecosystem'}</h1>
+        {!isEdit && (
+          <p className="text-sm text-muted-foreground">
+            Set up your community space, initial governance domain, and invite link.
+          </p>
+        )}
+      </div>
+
       {isEdit && editId && <EcosystemAdmins ecosystemId={editId} />}
-      {isEdit&&<section className="space-y-3 border border-border p-4"><label htmlFor="ecosystem-uaf" className="font-bold">Current ratified UAF</label><p className="text-sm text-muted-foreground">Choose the active UAF agreement governing this ecosystem. Matching profiles must cite this exact source and its version; selecting it does not consent on anyone's behalf.</p><select id="ecosystem-uaf" className="min-h-11 w-full border bg-background p-2" value={uafAgreement} onChange={event=>setUafAgreement(event.target.value)}><option value="">No UAF selected</option>{agreements.data?.items.filter(agreement=>agreement.type==='uaf').map(agreement=><option key={agreement.id} value={agreement.id}>{agreement.title} · v{agreement.version||'current'}</option>)}</select>{agreements.error&&<p role="alert" className="text-destructive">{apiErrorMessage(agreements.error)}</p>}<p className="text-sm">If none is listed, create and ratify this ecosystem's UAF first, then return here.</p></section>}
+
+      {!isEdit && (
+        <section
+          aria-labelledby="quick-start-templates-title"
+          className="space-y-3 border-2 border-strong-border bg-card p-5"
+        >
+          <h2
+            id="quick-start-templates-title"
+            className="text-xs font-extrabold uppercase tracking-[0.14em] text-muted-foreground"
+          >
+            Quick-start templates
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {ECOSYSTEM_LAUNCH_TEMPLATES.map((template) => {
+              const active = selectedTemplateId === template.id;
+              return (
+                <Button
+                  key={template.id}
+                  type="button"
+                  variant={active ? 'default' : 'outline'}
+                  size="sm"
+                  aria-pressed={active}
+                  data-testid={`template-${template.id}`}
+                  onClick={() => applyTemplate(template)}
+                >
+                  {template.label}
+                </Button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {isEdit && (
+        <section className="space-y-3 border-2 border-strong-border bg-card p-6">
+          <div className="space-y-1">
+            <Label htmlFor="ecosystem-uaf" className="text-sm font-bold">
+              Current ratified UAF
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              Choose the active UAF agreement governing this ecosystem. Matching profiles must cite this exact source and its version; selecting it does not consent on anyone's behalf.
+            </p>
+          </div>
+          <select
+            id="ecosystem-uaf"
+            className="flex min-h-11 w-full rounded-[2px] border-2 border-control-border bg-background px-3 py-2 text-sm font-semibold text-foreground transition-colors focus-visible:border-foreground"
+            value={uafAgreement}
+            onChange={(event) => setUafAgreement(event.target.value)}
+          >
+            <option value="">No UAF selected</option>
+            {uafAgreements.map((agreement) => (
+              <option key={agreement.id} value={agreement.id}>
+                {agreement.title} · v{agreement.version || 'current'}
+              </option>
+            ))}
+          </select>
+          {agreements.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {apiErrorMessage(agreements.error)}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            If none is listed, create and ratify this ecosystem's UAF first, then return here.
+          </p>
+        </section>
+      )}
 
       {mutationError && (
-        <div className="rounded-none border-2 border-destructive bg-destructive/10 p-3 text-sm text-destructive">
+        <div role="alert" className="rounded-none border-2 border-destructive bg-destructive/10 p-3 text-sm text-destructive">
           {apiErrorMessage(mutationError)}
         </div>
       )}
 
       <Card>
         <CardContent className="pt-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="name">Name *</Label>
               <Input
                 id="name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  fields.settle('name', e.target.value);
+                }}
                 placeholder="Ecosystem name"
-                required
-                aria-required="true"
+                {...fields.field('name')}
               />
-              {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
+              <FieldError {...fields.error('name')} />
             </div>
 
             <div className="space-y-2">
@@ -175,29 +269,31 @@ export default function EcosystemForm() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="status">Status</Label>
-                <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ECOSYSTEM_STATUS_OPTIONS.map(o => (
-                      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className={isEdit ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : 'space-y-4'}>
+              {isEdit && (
+                <div className="space-y-2">
+                  <Label htmlFor="status">Status</Label>
+                  <Select value={status} onValueChange={setStatus}>
+                    <SelectTrigger id="status">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ECOSYSTEM_STATUS_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
 
               <div className="space-y-2">
                 <Label htmlFor="visibility">Visibility</Label>
                 <Select value={visibility} onValueChange={setVisibility}>
-                  <SelectTrigger>
+                  <SelectTrigger id="visibility">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {ECOSYSTEM_VISIBILITY_OPTIONS.map(o => (
+                    {ECOSYSTEM_VISIBILITY_OPTIONS.map((o) => (
                       <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
                     ))}
                   </SelectContent>

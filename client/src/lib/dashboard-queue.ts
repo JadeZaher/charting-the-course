@@ -31,7 +31,7 @@ const CONSENT = /consent|agreement/i;
 export function isCompletedDashboardItem(item: DashboardQueueItem, activeMember: boolean): boolean {
   if (item.completed === true) return true;
   if (!activeMember || item.kind !== 'newcomer') return false;
-  if (item.action === 'start_orientation') return false;
+  if (item.action === 'start_orientation' || item.action === 'take_assigned_quiz' || item.action === 'repair_entry_quiz') return false;
   if (item.action === 'take_entry_quiz') return true;
   const blob = `${item.key ?? ''} ${item.action ?? ''} ${item.what ?? ''} ${item.title ?? ''} ${item.link ?? ''}`;
   if (ORIENTATION.test(blob)) return false;

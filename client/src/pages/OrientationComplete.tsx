@@ -2,18 +2,8 @@ import { useRoute } from 'wouter';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { useEthosDetail } from '@/hooks/useEthos';
+import { apiFetch } from '@/lib/api-client';
 import { resolveExternalUrl } from '@/lib/media';
-import { API_BASE_URL } from '@/lib/api-origin';
-
-const BASE_URL = API_BASE_URL;
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, { credentials: 'include', ...options });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error((body as any).error || res.statusText);
-  }
-  return res.json();
-}
 import { keys } from '@/lib/query-keys';
 import { useUserProgress } from '@/hooks/useOrientation';
 import type { JourneyMap } from '@/types/orientation';
