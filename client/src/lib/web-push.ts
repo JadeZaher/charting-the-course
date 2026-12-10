@@ -60,7 +60,7 @@ export async function enrollBrowserPush(userId: string, publicKey: string): Prom
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('Browser permission was not granted. You can change this in your browser settings.');
   await reconcilePushOwner(userId);
-  const registration = await navigator.serviceWorker.register(WORKER, { scope: '/' });
+  const registration = await navigator.serviceWorker.register(WORKER, { scope: '/', updateViaCache: 'none' });
   await waitForActive(registration);
   let subscription = await registration.pushManager.getSubscription();
   if (subscription && owner() !== userId) { await subscription.unsubscribe(); subscription = null; }

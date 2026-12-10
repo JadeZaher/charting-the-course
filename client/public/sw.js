@@ -1,11 +1,28 @@
 // Native Web Push only; no application response caching.
 function safeNotificationPath(value) {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/updates';
+  if (
+    typeof value !== 'string' ||
+    !value.startsWith('/') ||
+    value.startsWith('//') ||
+    value.includes('\\') ||
+    /[\u0000-\u001f\u007f]/.test(value)
+  ) {
+    return '/updates';
+  }
   try {
-    const url = new URL(value, self.location.origin);
-    if (url.origin !== self.location.origin || url.pathname.startsWith('//')) return '/updates';
+    const url = new URL(value.trim(), self.location.origin);
+    if (
+      url.origin !== self.location.origin ||
+      !url.pathname.startsWith('/') ||
+      url.pathname.startsWith('//') ||
+      url.pathname.includes('\\')
+    ) {
+      return '/updates';
+    }
     return url.pathname + url.search + url.hash;
-  } catch { return '/updates'; }
+  } catch {
+    return '/updates';
+  }
 }
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
@@ -25,9 +42,13 @@ self.addEventListener('notificationclick', event => {
   const destination = new URL(safeNotificationPath(event.notification.data?.url), self.location.origin).href;
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clients => {
     for (const client of clients) {
-      if (new URL(client.url).origin === self.location.origin && 'navigate' in client) {
-        const navigated = await client.navigate(destination);
-        if (navigated && 'focus' in navigated) return navigated.focus();
+      try {
+        if (new URL(client.url).origin === self.location.origin && 'navigate' in client) {
+          const navigated = await client.navigate(destination);
+          if (navigated && 'focus' in navigated) return await navigated.focus();
+        }
+      } catch {
+        /* Try the next open window or open a new window below. */
       }
     }
     return self.clients.openWindow(destination);
