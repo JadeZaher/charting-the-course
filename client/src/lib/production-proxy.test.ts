@@ -20,13 +20,23 @@ function blockAfter(source: string, marker: string): string {
 test('production nginx proxies /api and the messaging socket to the NEOS API', () => {
   const api = blockAfter(nginx, 'location ^~ /api/');
   const ws = blockAfter(nginx, 'location ^~ /messaging/ws');
-  for (const block of [api, ws]) {
+  const mcp = blockAfter(nginx, 'location ^~ /mcp');
+  for (const block of [api, ws, mcp]) {
     assert.match(block, /proxy_pass \$\{BACKEND_URL\};/);
     assert.match(block, /proxy_set_header Host \$\{BACKEND_HOST\};/);
     assert.match(block, /proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;/);
     assert.match(block, /proxy_set_header X-Forwarded-Proto \$neos_forwarded_proto;/);
     assert.match(block, /proxy_set_header X-Forwarded-Host \$neos_forwarded_host;/);
     assert.match(block, /proxy_ssl_server_name on;/);
+    for (const header of [
+      'Strict-Transport-Security',
+      'X-Content-Type-Options',
+      'X-Frame-Options',
+      'Content-Security-Policy',
+      'Referrer-Policy',
+    ]) {
+      assert.match(block, new RegExp(`proxy_hide_header ${header};`), `missing proxy_hide_header ${header}`);
+    }
   }
   assert.match(ws, /proxy_http_version 1\.1;/);
   assert.match(ws, /proxy_set_header Upgrade \$http_upgrade;/);
