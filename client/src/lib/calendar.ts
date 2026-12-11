@@ -58,7 +58,7 @@ export interface AutomationRuleItem {
   description: string | null;
   trigger_type: 'event_starting_soon' | 'commitment_due_soon' | 'proposal_entered_consent' | 'newcomer_joined' | 'quiz_assigned';
   trigger_config: Record<string, unknown>;
-  action_type: 'send_notification' | 'create_event_alert' | 'digest_highlight';
+  action_type: 'send_notification' | 'create_event_alert' | 'digest_highlight' | 'outbound_webhook';
   action_config: Record<string, unknown>;
   enabled: boolean;
   last_triggered_at: string | null;
@@ -197,6 +197,7 @@ export function describeAutomationRule(rule: Pick<AutomationRuleItem, 'trigger_t
     send_notification: 'send notification',
     create_event_alert: 'create event alert',
     digest_highlight: 'highlight in digest',
+    outbound_webhook: 'send outbound webhook',
   };
   return `${triggerLabels[rule.trigger_type] ?? rule.trigger_type} -> ${actionLabels[rule.action_type] ?? rule.action_type}`;
 }

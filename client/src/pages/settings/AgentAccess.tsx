@@ -7,18 +7,23 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAgentTokens, useMintAgentToken, useRevokeAgentToken } from '@/hooks/use-governance';
 import { useToast } from '@/hooks/use-toast';
-import { Bot, Copy, KeyRound, Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Bot, Copy, Globe, KeyRound, Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/api-origin';
+import { isWebMcpSupported, NEOS_WEBMCP_TOOL_NAMES } from '@/lib/webmcp';
 
 // Agent access (MCP): mint session-scoped bearer tokens so the member's own
 // agents can connect to the governance MCP server and do permissioned
 // agreement-building work on their behalf.
 
-/** MCP server URL: VITE_MCP_URL when set, else the API host on port 8100 (the API's own port replaced). */
+/** MCP server URL: VITE_MCP_URL when set, else `${apiBase.origin}/mcp` (or :8100 on local dev hosts). */
 function resolveMcpUrl(): string {
   const configured = import.meta.env.VITE_MCP_URL;
   if (typeof configured === 'string' && configured.trim()) return configured.trim();
-  const apiBase = new URL(import.meta.env.VITE_API_URL || window.location.origin, window.location.origin);
-  return `${apiBase.protocol}//${apiBase.hostname}:8100/mcp`;
+  const apiBase = new URL(API_BASE_URL || window.location.origin, window.location.origin);
+  if (apiBase.hostname === 'localhost' || apiBase.hostname === '127.0.0.1') {
+    return `${apiBase.protocol}//${apiBase.hostname}:8100/mcp`;
+  }
+  return `${apiBase.origin}/mcp`;
 }
 
 export default function AgentAccessPage() {
@@ -58,9 +63,25 @@ export default function AgentAccessPage() {
     }
   };
 
-  const copy = (text: string) => {
-    navigator.clipboard?.writeText(text);
-    toast({ title: 'Copied to clipboard' });
+  const copy = async (text: string) => {
+    if (!navigator.clipboard?.writeText) {
+      toast({
+        title: 'Clipboard unavailable',
+        description: 'Select the value above and copy it manually.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ title: 'Copied to clipboard' });
+    } catch {
+      toast({
+        title: 'Could not copy to clipboard',
+        description: 'Browser permission was denied; select and copy the value manually.',
+        variant: 'destructive',
+      });
+    }
   };
 
   const tokens = data?.items ?? [];
@@ -81,7 +102,7 @@ export default function AgentAccessPage() {
             <p className="text-sm font-medium">MCP endpoint</p>
             <div className="flex items-center gap-2">
               <code className="flex-1 border-2 border-strong-border bg-muted px-3 py-2 text-xs break-all">{mcpUrl}</code>
-              <Button variant="outline" size="sm" className="min-h-11" onClick={() => copy(mcpUrl)} aria-label="Copy MCP endpoint"><Copy className="h-4 w-4" aria-hidden="true" /></Button>
+              <Button variant="outline" size="sm" className="min-h-11" onClick={() => void copy(mcpUrl)} aria-label="Copy MCP endpoint"><Copy className="h-4 w-4" aria-hidden="true" /></Button>
             </div>
             <p className="text-xs text-muted-foreground">
               Configure your MCP client with this URL and an{' '}
@@ -111,7 +132,7 @@ export default function AgentAccessPage() {
                 <p className="text-sm font-medium">Shown once — copy it now:</p>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 bg-background border border-strong-border px-3 py-2 text-xs break-all">{freshToken.token}</code>
-                  <Button variant="outline" size="sm" className="min-h-11" onClick={() => copy(freshToken.token)} aria-label="Copy token"><Copy className="h-4 w-4" aria-hidden="true" /></Button>
+                  <Button variant="outline" size="sm" className="min-h-11" onClick={() => void copy(freshToken.token)} aria-label="Copy token"><Copy className="h-4 w-4" aria-hidden="true" /></Button>
                 </div>
               </div>
             )}
@@ -173,6 +194,33 @@ export default function AgentAccessPage() {
               ))}
             </ul>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Globe className="h-5 w-5" aria-hidden="true" /> Browser WebMCP
+            <Badge variant={isWebMcpSupported() ? 'success' : 'secondary'}>
+              {isWebMcpSupported() ? 'Active in browser' : 'Unavailable'}
+            </Badge>
+          </CardTitle>
+          <CardDescription>
+            When your browser supports <code>navigator.modelContext</code>, signed-in sessions register
+            read-only feed, inbox, calendar, automation, and webhook inspection tools automatically and
+            remove them on logout.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="flex flex-wrap gap-2">
+            {NEOS_WEBMCP_TOOL_NAMES.map((toolName) => (
+              <li key={toolName}>
+                <code className="inline-block border border-border bg-muted px-2 py-1 text-xs">
+                  {toolName}
+                </code>
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
     </div>

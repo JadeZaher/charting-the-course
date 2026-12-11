@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { ArrowLeft, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +20,8 @@ import {
   useTestAutomationRule,
   useUpdateAutomationRule,
 } from '@/hooks/use-calendar';
+import { useOutboundWebhooks } from '@/hooks/use-webhooks';
+import { OutboundWebhooksSection } from '@/components/settings/OutboundWebhooksSection';
 
 export default function AutomationRules() {
   const { ecosystems } = useAuth();
@@ -28,6 +30,7 @@ export default function AutomationRules() {
   const isSteward = activeEcoId ? isStewardIn(activeEcoId, ecosystems) : false;
 
   const rulesQuery = useAutomationRules();
+  const webhooksQuery = useOutboundWebhooks();
   const createRule = useCreateAutomationRule();
   const updateRule = useUpdateAutomationRule();
   const deleteRule = useDeleteAutomationRule();
@@ -38,6 +41,7 @@ export default function AutomationRules() {
   const [triggerType, setTriggerType] = useState<AutomationRuleItem['trigger_type']>('commitment_due_soon');
   const [leadMinutes, setLeadMinutes] = useState('1440');
   const [actionType, setActionType] = useState<AutomationRuleItem['action_type']>('send_notification');
+  const [selectedWebhookId, setSelectedWebhookId] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [previewResult, setPreviewResult] = useState<{
     rule_id: string;
@@ -46,19 +50,43 @@ export default function AutomationRules() {
     matches: Array<{ source_kind: string; source_id: string; title: string; when: string }>;
   } | null>(null);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.location.hash !== '#webhooks') return;
+    document.getElementById('webhooks')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  const resolvedScope = isSteward ? scope : 'personal';
+  const eligibleWebhooks = (webhooksQuery.data?.webhooks ?? []).filter(
+    (hook) =>
+      hook.active &&
+      hook.event_types.includes('automation.triggered') &&
+      hook.scope === resolvedScope &&
+      (resolvedScope === 'personal' || hook.ecosystem_id === activeEcoId),
+  );
+  const effectiveWebhookId = eligibleWebhooks.some((h) => h.id === selectedWebhookId)
+    ? selectedWebhookId
+    : (eligibleWebhooks[0]?.id ?? '');
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    if (actionType === 'outbound_webhook' && !effectiveWebhookId) {
+      setActionError('Select or register a matching outbound webhook endpoint first.');
+      return;
+    }
     setActionError(null);
     try {
       await createRule.mutateAsync({
         name: name.trim(),
-        scope: isSteward ? scope : 'personal',
+        scope: resolvedScope,
         ecosystem_id: activeEcoId || null,
         trigger_type: triggerType,
         trigger_config: { lead_minutes: Math.max(15, parseInt(leadMinutes, 10) || 1440) },
         action_type: actionType,
-        action_config: { channels: ['in_app', 'email'] },
+        action_config:
+          actionType === 'outbound_webhook'
+            ? { webhook_id: effectiveWebhookId }
+            : { channels: ['in_app', 'email'] },
         enabled: true,
       });
       setName('');
@@ -200,13 +228,17 @@ export default function AutomationRules() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="auto-scope">Scope</Label>
-                <Select value={scope} onValueChange={(v) => setScope(v as 'personal' | 'ecosystem')}>
+                <Select value={resolvedScope} onValueChange={(v) => setScope(v as 'personal' | 'ecosystem')}>
                   <SelectTrigger id="auto-scope">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="personal">Personal</SelectItem>
-                    {isSteward && <SelectItem value="ecosystem">Ecosystem</SelectItem>}
+                    {isSteward && (
+                      <SelectItem value="ecosystem">
+                        {selected?.name ? `Ecosystem (${selected.name})` : 'Ecosystem'}
+                      </SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -248,12 +280,41 @@ export default function AutomationRules() {
                     <SelectItem value="send_notification">Send notification</SelectItem>
                     <SelectItem value="create_event_alert">Create event alert</SelectItem>
                     <SelectItem value="digest_highlight">Highlight in digest</SelectItem>
+                    <SelectItem value="outbound_webhook">Trigger outbound webhook</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
-            <Button type="submit" disabled={createRule.isPending || !name.trim()} data-testid="button-save-automation">
+            {actionType === 'outbound_webhook' && (
+              <div className="space-y-1.5">
+                <Label htmlFor="auto-webhook">Webhook endpoint *</Label>
+                {eligibleWebhooks.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Register an active {resolvedScope} webhook subscribed to automation triggers below before creating this rule.
+                  </p>
+                ) : (
+                  <Select value={effectiveWebhookId} onValueChange={setSelectedWebhookId}>
+                    <SelectTrigger id="auto-webhook">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {eligibleWebhooks.map((hook) => (
+                        <SelectItem key={hook.id} value={hook.id}>
+                          {hook.name} ({hook.target_url})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              disabled={createRule.isPending || !name.trim() || (actionType === 'outbound_webhook' && !effectiveWebhookId)}
+              data-testid="button-save-automation"
+            >
               {createRule.isPending ? 'Saving…' : 'Save rule'}
             </Button>
           </form>
@@ -345,6 +406,12 @@ export default function AutomationRules() {
           </div>
         )}
       </section>
+
+      <OutboundWebhooksSection
+        activeEcosystemId={activeEcoId}
+        activeEcosystemName={selected?.name ?? null}
+        isSteward={isSteward}
+      />
     </div>
   );
 }
