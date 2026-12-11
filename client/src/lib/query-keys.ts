@@ -174,6 +174,9 @@ export const keys = {
   automations: resource('automations', (automations) => ({
     list: () => [...automations.all, 'list'] as const,
   })),
+  webhooks: collection('webhooks', (webhook) => ({
+    deliveries: (id: RecordId) => [...webhook.detail(id), 'deliveries'] as const,
+  })),
   bridge: resource('bridge', (bridge) => ({
     drafts: () => [...bridge.all, 'drafts'] as const,
     consent: (ecosystemId?: RecordId) => [...bridge.all, 'consent', ecosystemId ?? 'all'] as const,
@@ -243,6 +246,7 @@ export const affects = {
   exchangeCollaborations: [keys.collaborations.all, keys.nextSteps.all],
   calendar: [keys.calendar.all, keys.nextSteps.all],
   automations: [keys.automations.all],
+  webhooks: [keys.webhooks.all],
   bridge: [keys.bridge.all, keys.proposals.all, keys.nextSteps.all],
   deviceKeys: [keys.deviceKeys.all],
   azoa: [keys.azoa.all],

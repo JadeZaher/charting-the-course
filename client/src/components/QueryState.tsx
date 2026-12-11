@@ -1,5 +1,5 @@
 // Render-prop renderer for a query's loading, error, empty and ready states (see client/src/AGENTS.md "Shared data and feedback contracts").
-import type { ReactNode } from 'react';
+import React, { type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { LoadingState } from '@/components/governance/shared/LoadingState';
 import { Button } from '@/components/ui/button';

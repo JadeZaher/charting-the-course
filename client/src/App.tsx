@@ -23,6 +23,7 @@ import Updates from '@/pages/updates/Updates';
 import NotificationPreferences from '@/pages/settings/NotificationPreferences';
 import { UpdatesLink } from '@/components/engagement/UpdatesLink';
 import { EngagementSessionBoundary } from '@/components/engagement/EngagementSessionBoundary';
+import { registerNeosWebMcpTools } from '@/lib/webmcp';
 import About from "@/pages/About";
 import GovernanceModel from "@/pages/GovernanceModel";
 import { PrivacyPage, TermsPage } from "@/pages/LegalPage";
@@ -492,11 +493,16 @@ function AuthenticatedRoutes() {
 
 // Main app layout with authentication
 function AppLayout() {
-  const { isAuthenticated, isLoading, pendingConsents, ecosystems, member, isNodeAdmin } = useAuth();
+  const { isAuthenticated, isLoading, pendingConsents, ecosystems, member, isNodeAdmin, user } = useAuth();
   const [location, navigate] = useLocation();
   useFocusMainOnNavigate(location);
   const gateInput = { isAuthenticated, pendingConsents, memberships: ecosystems, member };
   const heldAtGate = isHeldAtConsentGate(gateInput);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    return registerNeosWebMcpTools();
+  }, [isAuthenticated, user?.id]);
 
   // OAuth returns to /dashboard; resume the deep link stashed before leaving (see Login.tsx).
   // Keyed on auth and gate state, not navigation: it runs once per sign-in, or once when consent lifts the gate.

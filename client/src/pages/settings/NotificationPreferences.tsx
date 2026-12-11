@@ -45,6 +45,7 @@ function NotificationSettingsContent() {
       <div className="flex flex-wrap gap-x-6 gap-y-1">
         <Link href="/updates" className="inline-flex min-h-11 items-center text-link underline">Open your updates</Link>
         <Link href="/settings/automations" className="inline-flex min-h-11 items-center text-link underline">Automation rules</Link>
+        <Link href="/settings/automations#webhooks" className="inline-flex min-h-11 items-center text-link underline">Outbound webhooks</Link>
         <Link href="/calendar" className="inline-flex min-h-11 items-center text-link underline">Governance calendar</Link>
       </div>
     </header>
