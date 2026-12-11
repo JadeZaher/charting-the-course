@@ -10,7 +10,8 @@
     "build:client": "vite build && node --import tsx scripts/prerender-public.ts",
     "check": "tsc",
     "test": "node --import tsx --test \"client/src/**/*.test.ts\" \"client/src/**/*.test.tsx\"",
-    "check:contrast": "node scripts/verify-contrast.mjs"
+    "check:contrast": "node scripts/verify-contrast.mjs",
+    "audit:prod": "npm audit --omit=dev --audit-level=high"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
