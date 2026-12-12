@@ -3,6 +3,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
+import { useAuth } from '@/contexts/AuthContext';
+import { useWebMcpEnabled } from '@/lib/webmcp-preference';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAgentTokens, useMintAgentToken, useRevokeAgentToken } from '@/hooks/use-governance';
@@ -37,6 +40,9 @@ export default function AgentAccessPage() {
   // The one-time secret and the id it belongs to, so revoking that token clears it from screen.
   const [freshToken, setFreshToken] = useState<{ id: string; token: string } | null>(null);
 
+  const { user } = useAuth();
+  const [webMcpEnabled, setWebMcpEnabled] = useWebMcpEnabled(user?.id);
+  const [webMcpSaveFailed, setWebMcpSaveFailed] = useState(false);
   const mcpUrl = resolveMcpUrl();
 
   const handleMint = async () => {
@@ -202,16 +208,29 @@ export default function AgentAccessPage() {
           <CardTitle className="flex items-center gap-2 text-lg">
             <Globe className="h-5 w-5" aria-hidden="true" /> Browser WebMCP
             <Badge variant={isWebMcpSupported() ? 'success' : 'secondary'}>
-              {isWebMcpSupported() ? 'Active in browser' : 'Unavailable'}
+              {!isWebMcpSupported() ? 'Unavailable' : webMcpEnabled ? 'Active in browser' : 'Off'}
             </Badge>
           </CardTitle>
           <CardDescription>
-            When your browser supports <code>navigator.modelContext</code>, signed-in sessions register
-            read-only feed, inbox, calendar, automation, and webhook inspection tools automatically and
-            remove them on logout.
+            When enabled and your browser supports <code>navigator.modelContext</code>, this browser
+            registers read-only feed, inbox, calendar, automation, and webhook inspection tools while
+            you are signed in, and removes them on logout. Off by default.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <div className="flex items-center gap-3">
+            <Switch
+              id="webmcp-enabled"
+              checked={webMcpEnabled}
+              onCheckedChange={(next) => setWebMcpSaveFailed(!setWebMcpEnabled(next))}
+            />
+            <Label htmlFor="webmcp-enabled">Enable browser WebMCP tools</Label>
+          </div>
+          {webMcpSaveFailed && (
+            <p role="alert" className="text-sm text-destructive">
+              Could not save this setting. Browser storage is unavailable.
+            </p>
+          )}
           <ul className="flex flex-wrap gap-2">
             {NEOS_WEBMCP_TOOL_NAMES.map((toolName) => (
               <li key={toolName}>

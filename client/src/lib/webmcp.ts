@@ -16,7 +16,7 @@ export function getBrowserModelContext(): BrowserModelContext | null {
   if (typeof navigator === 'undefined') return null;
   const nav = navigator as Navigator & { modelContext?: BrowserModelContext };
   const ctx = nav.modelContext;
-  if (!ctx || typeof ctx.registerTool !== 'function') return null;
+  if (!ctx || typeof ctx.registerTool !== 'function' || typeof ctx.unregisterTool !== 'function') return null;
   return ctx;
 }
 
