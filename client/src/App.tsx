@@ -24,7 +24,7 @@ import NotificationPreferences from '@/pages/settings/NotificationPreferences';
 import { UpdatesLink } from '@/components/engagement/UpdatesLink';
 import { EngagementSessionBoundary } from '@/components/engagement/EngagementSessionBoundary';
 import { registerNeosWebMcpTools } from '@/lib/webmcp';
-import { useWebMcpEnabled } from '@/lib/webmcp-preference';
+import { shouldRegisterWebMcp, useWebMcpEnabled } from '@/lib/webmcp-preference';
 import About from "@/pages/About";
 import GovernanceModel from "@/pages/GovernanceModel";
 import { PrivacyPage, TermsPage } from "@/pages/LegalPage";
@@ -502,9 +502,9 @@ function AppLayout() {
   const heldAtGate = isHeldAtConsentGate(gateInput);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id || !webMcpEnabled) return;
+    if (!shouldRegisterWebMcp({ isAuthenticated, userId: user?.id, enabled: webMcpEnabled, heldAtGate })) return;
     return registerNeosWebMcpTools();
-  }, [isAuthenticated, user?.id, webMcpEnabled]);
+  }, [isAuthenticated, user?.id, webMcpEnabled, heldAtGate]);
 
   // OAuth returns to /dashboard; resume the deep link stashed before leaving (see Login.tsx).
   // Keyed on auth and gate state, not navigation: it runs once per sign-in, or once when consent lifts the gate.

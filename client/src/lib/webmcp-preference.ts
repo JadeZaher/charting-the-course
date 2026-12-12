@@ -23,14 +23,26 @@ export function readWebMcpEnabled(userId: string | undefined, storage: Preferenc
   }
 }
 
-export function writeWebMcpEnabled(userId: string, enabled: boolean, storage: PreferenceStorage | null = defaultStorage()): void {
-  if (!storage) return;
+/** Returns false when the preference could not be persisted. */
+export function writeWebMcpEnabled(userId: string, enabled: boolean, storage: PreferenceStorage | null = defaultStorage()): boolean {
+  if (!storage) return false;
   try {
     storage.setItem(KEY_PREFIX + userId, enabled ? '1' : '0');
   } catch {
-    return;
+    return false;
   }
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(CHANGE_EVENT));
+  return true;
+}
+
+/** WebMCP tools register only for a signed-in, consented user who opted in. */
+export function shouldRegisterWebMcp(input: {
+  isAuthenticated: boolean;
+  userId: string | undefined;
+  enabled: boolean;
+  heldAtGate: boolean;
+}): boolean {
+  return input.isAuthenticated && !!input.userId && input.enabled && !input.heldAtGate;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -42,11 +54,11 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-export function useWebMcpEnabled(userId: string | undefined): [boolean, (enabled: boolean) => void] {
+export function useWebMcpEnabled(userId: string | undefined): [boolean, (enabled: boolean) => boolean] {
   const enabled = useSyncExternalStore(
     subscribe,
     () => readWebMcpEnabled(userId),
     () => false,
   );
-  return [enabled, (next) => userId && writeWebMcpEnabled(userId, next)];
+  return [enabled, (next) => !!userId && writeWebMcpEnabled(userId, next)];
 }

@@ -42,6 +42,7 @@ export default function AgentAccessPage() {
 
   const { user } = useAuth();
   const [webMcpEnabled, setWebMcpEnabled] = useWebMcpEnabled(user?.id);
+  const [webMcpSaveFailed, setWebMcpSaveFailed] = useState(false);
   const mcpUrl = resolveMcpUrl();
 
   const handleMint = async () => {
@@ -221,11 +222,15 @@ export default function AgentAccessPage() {
             <Switch
               id="webmcp-enabled"
               checked={webMcpEnabled}
-              onCheckedChange={setWebMcpEnabled}
-              aria-label="Enable browser WebMCP tools"
+              onCheckedChange={(next) => setWebMcpSaveFailed(!setWebMcpEnabled(next))}
             />
             <Label htmlFor="webmcp-enabled">Enable browser WebMCP tools</Label>
           </div>
+          {webMcpSaveFailed && (
+            <p role="alert" className="text-sm text-destructive">
+              Could not save this setting. Browser storage is unavailable.
+            </p>
+          )}
           <ul className="flex flex-wrap gap-2">
             {NEOS_WEBMCP_TOOL_NAMES.map((toolName) => (
               <li key={toolName}>
