@@ -65,3 +65,34 @@ export interface PublicSupportAudit {
 export interface SupportPage<T> { items: T[]; total: number; page: number; per_page: number }
 
 export interface PublicNodeAdmin { user_id: string; display_name: string; node_admin_badge?: NodeAdminBadgeValue }
+
+export interface NodeAdminContactRow {
+  user_id: string;
+  display_name: string;
+  username: string | null;
+  email: string | null;
+  email_verified: boolean;
+  sms: string | null;
+  sms_verified: boolean;
+}
+
+export interface NodeAdminMessageRequest {
+  scope: 'ecosystem' | 'users' | 'all';
+  ecosystem_id?: string;
+  user_ids?: string[];
+  channels: Array<'in_app' | 'email'>;
+  subject: string;
+  body: string;
+  link_url?: string;
+  reason?: string;
+}
+
+export interface NodeAdminMessageResponse {
+  scope: string;
+  ecosystem_id: string | null;
+  recipient_count: number;
+  in_app_sent: number;
+  email_sent: number;
+  email_skipped_no_contact: number;
+  email_failed: number;
+}

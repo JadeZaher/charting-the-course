@@ -1,5 +1,5 @@
 import { apiFetch } from './api-client';
-import type { NodeAdminAssignment, NodeAdminUser, NodeAdminReceipt, PublicNodeAdmin, PublicSupportAudit, SupportArchive, SupportCatalog, SupportCommand, SupportPage, SupportReceipt, SupportRecord } from '@/types/node-admin';
+import type { NodeAdminAssignment, NodeAdminContactRow, NodeAdminMessageRequest, NodeAdminMessageResponse, NodeAdminUser, NodeAdminReceipt, PublicNodeAdmin, PublicSupportAudit, SupportArchive, SupportCatalog, SupportCommand, SupportPage, SupportReceipt, SupportRecord } from '@/types/node-admin';
 
 const ROOT = '/api/v1/node-admin';
 function query(params: Record<string, string | number | undefined>) {
@@ -26,3 +26,10 @@ export const fetchPublicSupportAudit = (params: Record<string, string | number |
 export const fetchPublicSupportAuditEntry = (id: string) => apiFetch<PublicSupportAudit>(`${ROOT}/audit/${encodeURIComponent(id)}`);
 
 export const fetchPublicNodeAdmins = () => apiFetch<{ items: PublicNodeAdmin[] }>(`${ROOT}/roster`);
+
+export const fetchNodeAdminContacts = (params: { organization_id?: string; q?: string }) =>
+  apiFetch<{ items: NodeAdminContactRow[] }>(`${ROOT}/contacts${query(params)}`);
+export const upsertNodeAdminContact = (value: { user_id: string; channel: 'email' | 'sms'; destination: string; reason?: string }) =>
+  post<{ id: string; user_id: string; channel: string; destination: string; verified: boolean }>('/contacts', value);
+export const sendNodeAdminMessage = (value: NodeAdminMessageRequest) =>
+  post<NodeAdminMessageResponse>('/messages', value);
