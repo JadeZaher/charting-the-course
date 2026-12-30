@@ -233,3 +233,30 @@ export function useDismissMeetingDraft(sessionId: string | null) {
     },
   });
 }
+
+export function useVoiceCommand(sessionId: string | null) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: (payload: { text: string }) =>
+      apiFetch<{
+        segment: MeetingTranscriptSegmentItem | null;
+        drafts: MeetingActionDraftItem[];
+        agent_reply: string;
+      }>(`/api/v1/meet/sessions/${encodeURIComponent(sessionId!)}/voice-command`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['meet', 'session', sessionId] });
+    },
+    onError: (err) => {
+      toast({
+        title: 'Voice command failed',
+        description: apiErrorMessage(err),
+        variant: 'destructive',
+      });
+    },
+  });
+}

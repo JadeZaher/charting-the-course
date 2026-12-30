@@ -39,6 +39,7 @@ import {
   type MeetingJoinResponse,
 } from '@/hooks/use-meet';
 import { LiveKitMediaPanel } from '@/components/meetings/LiveKitMediaPanel';
+import { VoiceAgentBar } from '@/components/meetings/VoiceAgentBar';
 import { apiFetch } from '@/lib/api-client';
 import { apiErrorMessage } from '@/lib/api-error-message';
 import { useToast } from '@/hooks/use-toast';
@@ -186,16 +187,16 @@ export default function LiveMeetingRoom({ standaloneMedia = false }: { standalon
       mcpArguments = {
         ecosystem_id: activeSession.ecosystem_id,
         title: actionTitle.trim(),
-        proposal_type: 'policy',
-        body: actionBody.trim() || actionTitle.trim(),
+        type: 'policy',
+        proposed_change: actionBody.trim() || actionTitle.trim(),
       };
       summary = `Create proposal: ${actionTitle.trim()}`;
     } else if (toolName === 'transition_proposal') {
       if (!targetProposalId.trim()) return;
       mcpArguments = {
         proposal_id: targetProposalId.trim(),
-        target_status: actTargetStatus,
-        reason: actionBody.trim() || `Moved to ${actTargetStatus} during live governance meeting`,
+        status: actTargetStatus,
+        note: actionBody.trim() || `Moved to ${actTargetStatus} during live governance meeting`,
       };
       summary = `Move proposal ${targetProposalId.trim()} -> ${actTargetStatus}`;
     } else if (toolName === 'create_agreement') {
@@ -491,16 +492,26 @@ export default function LiveMeetingRoom({ standaloneMedia = false }: { standalon
 
       {/* Main Stage + Optional Collapsible Right Side Panel */}
       <div className="grid gap-4 lg:grid-cols-12">
-        <div className={drawerOpen ? 'lg:col-span-7' : 'lg:col-span-12'}>
+        <div className={drawerOpen ? 'space-y-3 lg:col-span-7' : 'space-y-3 lg:col-span-12'}>
           {activeSession && (
-            <LiveKitMediaPanel
-              eventId={eventId}
-              sessionId={sessionId}
-              roomName={activeSession.livekit_room_name}
-              livekitUrl={joinData?.livekit_url ?? ''}
-              token={joinData?.token ?? null}
-              mediaMode={joinData?.media_mode ?? 'workspace_only'}
-            />
+            <>
+              <LiveKitMediaPanel
+                eventId={eventId}
+                sessionId={sessionId}
+                roomName={activeSession.livekit_room_name}
+                livekitUrl={joinData?.livekit_url ?? ''}
+                token={joinData?.token ?? null}
+                mediaMode={joinData?.media_mode ?? 'workspace_only'}
+              />
+              <VoiceAgentBar
+                sessionId={sessionId}
+                disabled={activeSession.status !== 'live'}
+                onDraftsCreated={() => {
+                  setDrawerOpen(true);
+                  setDrawerTab('governance');
+                }}
+              />
+            </>
           )}
         </div>
 
