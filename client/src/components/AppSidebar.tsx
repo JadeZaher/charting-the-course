@@ -45,6 +45,7 @@ import {
   Mail,
   Bell,
   Calendar,
+  FolderKanban,
   Video,
   Package,
   Flag, // FX-Exchange: Moderation
@@ -94,6 +95,7 @@ const governanceGroups: { label: string; defaultOpen: boolean; items: Governance
       { title: "Proposals", url: "/proposals", icon: Vote },
       { title: "Decisions", url: "/decisions", icon: Scale },
       { title: "Charters", url: "/charters", icon: ClipboardCheck },
+      { title: "Projects", url: "/projects", icon: FolderKanban },
       { title: "Calendar", url: "/calendar", icon: Calendar },
     ],
   },

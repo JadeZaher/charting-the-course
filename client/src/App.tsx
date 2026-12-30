@@ -66,6 +66,8 @@ import { ConflictList, ConflictDetail, ConflictForm } from '@/pages/governance/c
 const RepairAgreementForm = lazy(() => import('./pages/governance/conflicts/RepairAgreementForm'));
 const GovernanceCalendar = lazy(() => import('./pages/governance/calendar/GovernanceCalendar'));
 const LiveMeetingRoom = lazy(() => import('./pages/governance/meetings/LiveMeetingRoom'));
+const ProjectsHub = lazy(() => import('./pages/governance/projects/ProjectsHub'));
+const ProjectWorkspace = lazy(() => import('./pages/governance/projects/ProjectWorkspace'));
 const AutomationRules = lazy(() => import('./pages/settings/AutomationRules'));
 const BridgeRooms = lazy(() => import('./pages/settings/BridgeRooms'));
 const AzoaSettings = lazy(() => import('./pages/settings/AzoaSettings'));
@@ -467,6 +469,12 @@ function AuthenticatedRoutes() {
       {/* Governance Calendar, Charters & Settings */}
       <Route path="/calendar">
         <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={GovernanceCalendar} /></Suspense>
+      </Route>
+      <Route path="/projects">
+        <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={ProjectsHub} /></Suspense>
+      </Route>
+      <Route path="/projects/:id">
+        <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={ProjectWorkspace} /></Suspense>
       </Route>
       <Route path="/meetings/:eventId/media">
         <Suspense fallback={<LoadingScreen />}>

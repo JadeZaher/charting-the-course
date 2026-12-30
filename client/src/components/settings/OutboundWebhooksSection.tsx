@@ -40,6 +40,10 @@ const EVENT_LABELS: Record<string, string> = {
   'meeting.started': 'Live governance meetings started',
   'meeting.ended': 'Live governance meetings ended',
   'meeting.action_executed': 'Meeting governance actions executed',
+  'project.created': 'New ecosystem Kanban projects',
+  'work_item.created': 'New Kanban work items',
+  'work_item.moved': 'Kanban work items moved',
+  'work_item.completed': 'Kanban work items completed',
   'newcomer.joined': 'Newcomer joins',
 };
 
