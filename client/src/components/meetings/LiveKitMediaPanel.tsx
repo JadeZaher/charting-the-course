@@ -146,14 +146,16 @@ export function LiveKitMediaPanel({
               </LiveKitRoom>
             </div>
           ) : (
-            <div className="space-y-2 p-4 text-xs text-muted-foreground">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-foreground">{effectiveUrl}</span>
-                <span className="font-mono">room: {roomName}</span>
+            <div className="flex min-h-[340px] flex-col items-center justify-center gap-3 bg-muted/20 p-8 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-strong-border bg-background">
+                <Video className="h-6 w-6 text-foreground" aria-hidden="true" />
               </div>
-              <p>
-                LiveKit Cloud endpoint is configured. Set <code className="rounded bg-muted px-1">LIVEKIT_API_KEY</code> and{' '}
-                <code className="rounded bg-muted px-1">LIVEKIT_API_SECRET</code> on <code className="rounded bg-muted px-1">neos-api</code> to mint room tokens and connect live audio/video.
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-foreground">LiveKit Room Ready</p>
+                <p className="font-mono text-xs text-muted-foreground">{roomName}</p>
+              </div>
+              <p className="max-w-sm text-xs text-muted-foreground">
+                Open the <span className="font-semibold text-foreground">LiveKit</span> header panel to add your API key &amp; secret for live audio/video.
               </p>
             </div>
           )}
