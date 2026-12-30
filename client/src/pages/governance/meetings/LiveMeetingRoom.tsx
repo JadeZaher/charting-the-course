@@ -43,7 +43,13 @@ import { apiFetch } from '@/lib/api-client';
 import { apiErrorMessage } from '@/lib/api-error-message';
 import { useToast } from '@/hooks/use-toast';
 
-type StageToolOption = 'post_share_need' | 'create_proposal' | 'create_agreement';
+type StageToolOption =
+  | 'post_share_need'
+  | 'create_proposal'
+  | 'transition_proposal'
+  | 'create_agreement'
+  | 'create_governance_health_audit'
+  | 'join_ecosystem';
 type DrawerTab = 'transcript' | 'governance';
 
 export default function LiveMeetingRoom({ standaloneMedia = false }: { standaloneMedia?: boolean }) {
@@ -74,6 +80,8 @@ export default function LiveMeetingRoom({ standaloneMedia = false }: { standalon
   const [actionBody, setActionBody] = useState('');
   const [shareNeedType, setShareNeedType] = useState<'share' | 'need'>('share');
   const [shareNeedDomain, setShareNeedDomain] = useState('general');
+  const [targetProposalId, setTargetProposalId] = useState('');
+  const [actTargetStatus, setActTargetStatus] = useState('consent');
 
   const joinMeeting = useJoinMeeting(eventId);
   const sessionId = joinData?.session.id ?? null;
@@ -160,7 +168,8 @@ export default function LiveMeetingRoom({ standaloneMedia = false }: { standalon
 
   const handleStageAction = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!actionTitle.trim() || !activeSession) return;
+    if (!activeSession) return;
+    if (toolName !== 'join_ecosystem' && toolName !== 'transition_proposal' && !actionTitle.trim()) return;
 
     let mcpArguments: Record<string, unknown> = {};
     let summary = actionTitle.trim();
@@ -181,6 +190,14 @@ export default function LiveMeetingRoom({ standaloneMedia = false }: { standalon
         body: actionBody.trim() || actionTitle.trim(),
       };
       summary = `Create proposal: ${actionTitle.trim()}`;
+    } else if (toolName === 'transition_proposal') {
+      if (!targetProposalId.trim()) return;
+      mcpArguments = {
+        proposal_id: targetProposalId.trim(),
+        target_status: actTargetStatus,
+        reason: actionBody.trim() || `Moved to ${actTargetStatus} during live governance meeting`,
+      };
+      summary = `Move proposal ${targetProposalId.trim()} -> ${actTargetStatus}`;
     } else if (toolName === 'create_agreement') {
       mcpArguments = {
         ecosystem_id: activeSession.ecosystem_id,
@@ -189,6 +206,19 @@ export default function LiveMeetingRoom({ standaloneMedia = false }: { standalon
         text: actionBody.trim() || actionTitle.trim(),
       };
       summary = `Create agreement: ${actionTitle.trim()}`;
+    } else if (toolName === 'create_governance_health_audit') {
+      mcpArguments = {
+        ecosystem_id: activeSession.ecosystem_id,
+        audit_scope: actionTitle.trim(),
+        findings: actionBody.trim() || actionTitle.trim(),
+        overall_health: 'healthy',
+      };
+      summary = `Run governance health audit: ${actionTitle.trim()}`;
+    } else if (toolName === 'join_ecosystem') {
+      mcpArguments = {
+        ecosystem_id: activeSession.ecosystem_id,
+      };
+      summary = 'Join ecosystem via onboarding meeting';
     }
 
     await stageDraft.mutateAsync({
@@ -199,6 +229,7 @@ export default function LiveMeetingRoom({ standaloneMedia = false }: { standalon
     });
     setActionTitle('');
     setActionBody('');
+    setTargetProposalId('');
     setShowStageForm(false);
   };
 
@@ -587,9 +618,34 @@ export default function LiveMeetingRoom({ standaloneMedia = false }: { standalon
                         <SelectContent>
                           <SelectItem value="post_share_need">Post Share / Need</SelectItem>
                           <SelectItem value="create_proposal">Create Proposal</SelectItem>
-                          <SelectItem value="create_agreement">Create Agreement</SelectItem>
+                          <SelectItem value="transition_proposal">Move ACT Decision</SelectItem>
+                          <SelectItem value="create_agreement">Draft Agreement</SelectItem>
+                          <SelectItem value="create_governance_health_audit">Run Governance Audit</SelectItem>
+                          <SelectItem value="join_ecosystem">Join Ecosystem (Onboard)</SelectItem>
                         </SelectContent>
                       </Select>
+
+                      {toolName === 'transition_proposal' && (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <Input
+                            className="h-8 text-xs"
+                            value={targetProposalId}
+                            onChange={(e) => setTargetProposalId(e.target.value)}
+                            placeholder="Proposal ID (e.g. PROP-1)"
+                          />
+                          <Select value={actTargetStatus} onValueChange={setActTargetStatus}>
+                            <SelectTrigger className="h-8 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="advice">Advice</SelectItem>
+                              <SelectItem value="consent">Consent</SelectItem>
+                              <SelectItem value="test">Test</SelectItem>
+                              <SelectItem value="ratified">Ratified</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
 
                       {toolName === 'post_share_need' && (
                         <div className="grid grid-cols-2 gap-1.5">
@@ -611,32 +667,51 @@ export default function LiveMeetingRoom({ standaloneMedia = false }: { standalon
                         </div>
                       )}
 
-                      <div className="space-y-1">
-                        <Label className="sr-only" htmlFor="meet-action-title">Title</Label>
-                        <Input
-                          id="meet-action-title"
-                          className="h-8 text-xs"
-                          value={actionTitle}
-                          onChange={(e) => setActionTitle(e.target.value)}
-                          placeholder="Action title…"
-                          data-testid="stage-title-input"
-                        />
-                      </div>
+                      {toolName !== 'join_ecosystem' && toolName !== 'transition_proposal' && (
+                        <div className="space-y-1">
+                          <Label className="sr-only" htmlFor="meet-action-title">Title</Label>
+                          <Input
+                            id="meet-action-title"
+                            className="h-8 text-xs"
+                            value={actionTitle}
+                            onChange={(e) => setActionTitle(e.target.value)}
+                            placeholder={
+                              toolName === 'create_governance_health_audit'
+                                ? 'Audit scope (e.g., Q4 Consent & Capture Risk)…'
+                                : 'Action title…'
+                            }
+                            data-testid="stage-title-input"
+                          />
+                        </div>
+                      )}
 
-                      <Textarea
-                        rows={2}
-                        className="text-xs"
-                        value={actionBody}
-                        onChange={(e) => setActionBody(e.target.value)}
-                        placeholder="Brief details…"
-                        data-testid="stage-body-input"
-                      />
+                      {toolName !== 'join_ecosystem' && (
+                        <Textarea
+                          rows={2}
+                          className="text-xs"
+                          value={actionBody}
+                          onChange={(e) => setActionBody(e.target.value)}
+                          placeholder={
+                            toolName === 'create_governance_health_audit'
+                              ? 'Audit findings & recommendations…'
+                              : toolName === 'transition_proposal'
+                                ? 'Rationale for ACT status move…'
+                                : 'Brief details…'
+                          }
+                          data-testid="stage-body-input"
+                        />
+                      )}
 
                       <Button
                         type="submit"
                         size="sm"
                         className="h-8 w-full text-xs"
-                        disabled={!actionTitle.trim() || stageDraft.isPending}
+                        disabled={
+                          stageDraft.isPending ||
+                          (toolName === 'transition_proposal'
+                            ? !targetProposalId.trim()
+                            : toolName !== 'join_ecosystem' && !actionTitle.trim())
+                        }
                         data-testid="stage-submit-btn"
                       >
                         Stage for 1-Tap Confirm

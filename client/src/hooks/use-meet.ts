@@ -22,6 +22,8 @@ export interface MeetingEventSummary {
   description: string | null;
   ecosystem_id: string;
   event_type: string;
+  is_join_event?: boolean;
+  is_onboarding_guest?: boolean;
   start_at: string | null;
   end_at: string | null;
   linked_record_kind: string | null;

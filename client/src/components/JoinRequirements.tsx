@@ -201,15 +201,25 @@ export function JoinRequirements({
                       {ev.location ? ` · ${ev.location}` : ''}
                     </p>
                   </div>
-                  <Button asChild size="sm" variant="outline">
-                    <a
-                      href={buildGoogleCalendarUrl(ev, typeof window !== 'undefined' ? window.location.origin : '')}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Add to Google Calendar
-                    </a>
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button asChild size="sm">
+                      <Link href={`/meetings/${ev.id}`}>Join Live Session</Link>
+                    </Button>
+                    <Button asChild size="sm" variant="outline">
+                      <a href={`/api/v1/meet/events/${encodeURIComponent(ev.id)}/invite.ics`} download>
+                        .ics
+                      </a>
+                    </Button>
+                    <Button asChild size="sm" variant="outline">
+                      <a
+                        href={buildGoogleCalendarUrl(ev, typeof window !== 'undefined' ? window.location.origin : '')}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Google Cal
+                      </a>
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
