@@ -37,6 +37,9 @@ const EVENT_LABELS: Record<string, string> = {
   'proposal.created': 'New governance proposals',
   'proposal.entered_consent': 'Proposals entering Consent',
   'event.starting_soon': 'Upcoming calendar events',
+  'meeting.started': 'Live governance meetings started',
+  'meeting.ended': 'Live governance meetings ended',
+  'meeting.action_executed': 'Meeting governance actions executed',
   'newcomer.joined': 'Newcomer joins',
 };
 

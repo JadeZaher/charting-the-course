@@ -11,6 +11,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Video,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -460,22 +461,30 @@ export default function GovernanceCalendar() {
                             {/* Single primary action + clean secondary overflow menu */}
                             <div className="flex shrink-0 items-center gap-1.5">
                               {item.kind === 'event' ? (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={item.my_rsvp === 'going' ? 'default' : 'outline'}
-                                  disabled={rsvpEvent.isPending}
-                                  onClick={() =>
-                                    rsvpEvent.mutate({
-                                      eventId: item.id,
-                                      status: item.my_rsvp === 'going' ? 'declined' : 'going',
-                                      reminder_minutes: item.my_rsvp === 'going' ? undefined : [60],
-                                    })
-                                  }
-                                >
-                                  {item.my_rsvp === 'going' && <Check className="mr-1 h-3.5 w-3.5" aria-hidden="true" />}
-                                  {rsvpPrimaryLabel(item.my_rsvp)}
-                                </Button>
+                                <>
+                                  <Button asChild size="sm" variant="default" data-testid="join-meeting-btn">
+                                    <Link href={`/meetings/${item.id}`}>
+                                      <Video className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                      Join Meeting
+                                    </Link>
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={item.my_rsvp === 'going' ? 'secondary' : 'outline'}
+                                    disabled={rsvpEvent.isPending}
+                                    onClick={() =>
+                                      rsvpEvent.mutate({
+                                        eventId: item.id,
+                                        status: item.my_rsvp === 'going' ? 'declined' : 'going',
+                                        reminder_minutes: item.my_rsvp === 'going' ? undefined : [60],
+                                      })
+                                    }
+                                  >
+                                    {item.my_rsvp === 'going' && <Check className="mr-1 h-3.5 w-3.5" aria-hidden="true" />}
+                                    {rsvpPrimaryLabel(item.my_rsvp)}
+                                  </Button>
+                                </>
                               ) : (
                                 <Button asChild size="sm" variant="outline">
                                   <Link href={item.link}>Open</Link>
@@ -517,6 +526,13 @@ export default function GovernanceCalendar() {
                                           </span>
                                         </DropdownMenuItem>
                                       ))}
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem asChild>
+                                        <a href={`/api/v1/meet/events/${encodeURIComponent(item.id)}/invite.ics`} download>
+                                          <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                          <span>Download .ics Invite</span>
+                                        </a>
+                                      </DropdownMenuItem>
                                       <DropdownMenuSeparator />
                                     </>
                                   )}

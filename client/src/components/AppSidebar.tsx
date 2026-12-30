@@ -45,6 +45,7 @@ import {
   Mail,
   Bell,
   Calendar,
+  Video,
   Package,
   Flag, // FX-Exchange: Moderation
 } from "lucide-react";
@@ -120,9 +121,10 @@ const governanceGroups: { label: string; defaultOpen: boolean; items: Governance
   },
 ];
 
-// Messaging — /comms and /chat redirect here
+// Messaging & Live Meetings — /comms and /chat redirect to /messaging
 const commsItems = [
   { title: "Messaging", url: "/messaging", icon: MessageSquare },
+  { title: "Live Meetings", url: "/calendar", icon: Video },
 ];
 
 

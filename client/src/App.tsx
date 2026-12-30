@@ -18,6 +18,7 @@ import { useNavPermissions } from "@/hooks/use-nav-permissions";
 import { routeAccess, type NavAccess } from "@/lib/nav-access";
 import { Loader2 } from "lucide-react";
 import { NotificationCenter } from "@/components/NotificationCenter";
+import { LiveKitHeaderPanel } from "@/components/meetings/LiveKitHeaderPanel";
 import Communities, { CommunityPreviewPage } from '@/pages/communities/Communities';
 import Updates from '@/pages/updates/Updates';
 import NotificationPreferences from '@/pages/settings/NotificationPreferences';
@@ -64,6 +65,7 @@ import { OnboardingList, OnboardingCeremony } from '@/pages/governance/onboardin
 import { ConflictList, ConflictDetail, ConflictForm } from '@/pages/governance/conflicts';
 const RepairAgreementForm = lazy(() => import('./pages/governance/conflicts/RepairAgreementForm'));
 const GovernanceCalendar = lazy(() => import('./pages/governance/calendar/GovernanceCalendar'));
+const LiveMeetingRoom = lazy(() => import('./pages/governance/meetings/LiveMeetingRoom'));
 const AutomationRules = lazy(() => import('./pages/settings/AutomationRules'));
 const BridgeRooms = lazy(() => import('./pages/settings/BridgeRooms'));
 const AzoaSettings = lazy(() => import('./pages/settings/AzoaSettings'));
@@ -466,6 +468,14 @@ function AuthenticatedRoutes() {
       <Route path="/calendar">
         <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={GovernanceCalendar} /></Suspense>
       </Route>
+      <Route path="/meetings/:eventId/media">
+        <Suspense fallback={<LoadingScreen />}>
+          <ProtectedRoute component={() => <LiveMeetingRoom standaloneMedia={true} />} />
+        </Suspense>
+      </Route>
+      <Route path="/meetings/:eventId">
+        <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={LiveMeetingRoom} /></Suspense>
+      </Route>
       <Route path="/charters">
         <Suspense fallback={<LoadingScreen />}><ProtectedRoute component={ChartersPage} /></Suspense>
       </Route>
@@ -592,6 +602,7 @@ function AppLayout() {
             <SidebarTrigger data-testid="button-sidebar-toggle" />
             {member?.id && <div className="min-w-0 flex-1 [&_button]:max-w-full"><EcosystemPicker /></div>}
             <div className="flex w-full shrink-0 items-center justify-end gap-0 sm:w-auto sm:gap-2">
+              {member?.id && <LiveKitHeaderPanel />}
               <PlatformTour />
               <UpdatesLink />
               {member?.id && <NotificationCenter />}
